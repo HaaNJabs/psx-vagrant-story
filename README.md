@@ -16,15 +16,17 @@ Play *Vagrant Story* on your PC, from your own PlayStation disc.
 
 ## What you need
 
-A disc image of the game. No game files come with the download.
+A disc image of the Japanese version of the game. No game files come with the download.
 
 | Game | Version | Disc | CRC32 |
 |---|---|---|---|
-| Vagrant Story | USA | `SLUS_010.40` | `EB695A2E` |
+| Vagrant Story | Japan | `SLPS_023.77` | `74C57FC7` |
+| Vagrant Story | Japan, Korean fan patch | `SLPS_023.77` | `A59629DE` |
 
-Other regions and revisions are refused. Both `.chd` and
-`.bin`/`.cue` images work. The CRC32 is that of the disc's raw data track, the `.bin` file; a `.chd` file has a
-different one.
+This fork targets the Japanese disc (`SLPS_023.77`). The USA (`SLUS_010.40`) disc and other revisions are refused.
+A Korean fan-patched disc works when it keeps the Japanese addresses, LBAs and the untouched `SLPS_023.77`
+executable. Both `.chd` and `.bin`/`.cue` images work. The CRC32 is that of the disc's raw data track, the `.bin`
+file; a `.chd` file has a different one.
 
 ## Play
 
