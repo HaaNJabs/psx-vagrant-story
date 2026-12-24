@@ -61,6 +61,8 @@ public:
   const psx::game::TitleDebugMenu &debugMenu() const override {
     return debugMenu_;
   }
+  // The Korean menu skin built by psxport_add_menu_skin.
+  const psx::ui::MenuSkin *menuSkin() const override;
   // The guest-leg producer census beside the framework's run-end report.
   void reportRun(Core &core) const override;
 

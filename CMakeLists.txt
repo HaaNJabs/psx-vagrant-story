@@ -64,6 +64,9 @@ add_library(vagrant_game STATIC
 target_include_directories(vagrant_game PUBLIC game)
 target_link_libraries(vagrant_game PUBLIC psxport)
 
+# The title's Korean overlay menu (menu.rml, menu.rcss and the NanumGothic font faces).
+psxport_add_menu_skin(vagrant_game NAME vagrant DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/menu")
+
 # The shipping product: the framework main over the title's catalog and psxport's dynarec-only executor.
 psxport_add_product(
   vagrant_port

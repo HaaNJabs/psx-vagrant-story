@@ -52,6 +52,12 @@ above; F11 switches full screen.
 | L1, R1, L2, R2 | Q, E, 1, 3 |
 | Start, Select | Enter, Right Shift or Tab |
 
+## Korean UI
+
+The overlay menu opened with Esc is in Korean, with a subset of NanumGothic embedded for its Hangul glyphs
+(SIL Open Font License, see `assets/menu/NanumGothic-OFL.txt`). The first-run disc screen belongs to psxport and
+stays in English, and the story text comes from the Korean-patched disc image.
+
 ## Screenshots
 
 ![Ashley Riot seen from behind by torchlight in Duke Bardorba's manor, widescreen](docs/media/manor-ashley.png)

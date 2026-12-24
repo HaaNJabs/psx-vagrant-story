@@ -6,8 +6,8 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Vagrant Story disc (.chd)",
-      "help": "A .chd image of the original PlayStation disc of Vagrant Story.",
+      "label": "Vagrant Story 디스크 (.chd)",
+      "help": "플레이스테이션용 Vagrant Story 원본 디스크의 .chd 이미지입니다.",
       "formats": [
         {
           "type": "file",

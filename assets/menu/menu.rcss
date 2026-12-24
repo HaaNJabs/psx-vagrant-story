@@ -1,0 +1,228 @@
+/* Korean menu skin for Vagrant Story Revamped: dark slate and antique gold, sized in vh so the panel keeps
+   the same share of the window at every size. Renderer limits follow psxport's assets/rml/menu.rcss:
+   no box-shadow, backdrop-filter, filter: opacity() or element opacity. */
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	width: 100%;
+	height: 100%;
+	font-family: "NanumGothic";
+	font-weight: normal;
+	font-style: normal;
+	font-size: 3vh;
+	color: #E6DFC9;
+	background-color: rgba(0, 0, 0, 72%);
+}
+
+panel {
+	display: flex;
+	flex-flow: column;
+	position: absolute;
+	top: 5vh;
+	bottom: 18vh;
+	left: 50%;
+	width: 112vh;
+	max-width: 94%;
+	margin-left: -56vh;
+	padding: 3.4vh 6vh 3vh 6vh;
+	border-radius: 1.2vh;
+	border: 0.25vh #8F7E52;
+	background-color: rgba(13, 15, 13, 94%);
+	decorator: vertical-gradient(#22251FB3 #080A09F5);
+}
+
+footer {
+	display: block;
+	position: absolute;
+	bottom: 2vh;
+	left: 50%;
+	width: 112vh;
+	max-width: 94%;
+	height: 14.5vh;
+	margin-left: -56vh;
+	padding: 2.8vh 6vh 0 6vh;
+	border-radius: 1.2vh;
+	border: 0.25vh #6D6247;
+	background-color: rgba(12, 14, 12, 92%);
+}
+
+#page_title {
+	display: block;
+	flex: 0 0 auto;
+	font-size: 5.4vh;
+	font-weight: bold;
+	text-align: center;
+	color: #E8D49B;
+	margin-bottom: 1.2vh;
+}
+
+#update_notice {
+	display: block;
+	flex: 0 0 auto;
+	margin: -0.4vh 0 0.8vh 0;
+	text-align: center;
+	font-size: 2.4vh;
+	color: #D9B85A;
+}
+
+content {
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+pane {
+	display: none;
+	flex: 1 1 0;
+	min-height: 0;
+	overflow-y: auto;
+	padding-right: 1vh;
+}
+
+pane:shown {
+	display: block;
+}
+
+select-button {
+	display: flex;
+	align-items: center;
+	min-height: 5.5vh;
+	padding: 0.5vh 2.2vh;
+	margin-bottom: 0.55vh;
+	border-radius: 0.8vh;
+	border: 0.12vh rgba(143, 126, 82, 30%);
+	background-color: rgba(255, 255, 255, 4%);
+	cursor: pointer;
+	tab-index: auto;
+	focus: auto;
+}
+
+select-button:hover,
+select-button:focus {
+	background-color: rgba(204, 184, 119, 18%);
+	border: 0.16vh #C9AE62;
+	color: #FFF3CC;
+}
+
+select-button key {
+	flex: 1 1 0;
+	font-size: 3vh;
+	font-weight: normal;
+	white-space: nowrap;
+}
+
+select-button value {
+	flex: 0 0 36vh;
+	text-align: right;
+	font-size: 2.9vh;
+	color: #C8BC98;
+	white-space: nowrap;
+}
+
+select-button:hover value,
+select-button:focus value {
+	color: #E8D49B;
+}
+
+/* A page of plain choices, centred like the game's own title menu. */
+pane.list select-button {
+	width: 66vh;
+	max-width: 100%;
+	min-height: 6.2vh;
+	margin: 0 auto 0.8vh auto;
+	padding: 0 3vh;
+	font-size: 3.6vh;
+}
+
+pane.list select-button key {
+	text-align: center;
+	font-size: 3.5vh;
+}
+
+.section-heading {
+	display: block;
+	margin: 0.8vh 0 0.5vh 1vh;
+	font-size: 2.7vh;
+	font-weight: bold;
+	color: #B9A46F;
+}
+
+.section-heading.spaced {
+	margin-top: 2.2vh;
+}
+
+.readout {
+	display: block;
+	margin-top: 1vh;
+	padding: 0.3vh 1vh;
+	font-size: 2.3vh;
+	color: #989382;
+	white-space: pre-line;
+}
+
+#about p {
+	text-align: center;
+	margin: 1vh 0;
+	word-break: break-word;
+}
+
+#about p.hint {
+	font-size: 2.5vh;
+	color: #A49D88;
+}
+
+#update_details {
+	margin-top: 1.2vh;
+	font-size: 2.4vh;
+}
+
+#row_help {
+	min-height: 4.4vh;
+	font-size: 2.8vh;
+	color: #D8C99C;
+	line-height: 1.45;
+}
+
+.keys {
+	margin-top: 0.6vh;
+	font-size: 2.4vh;
+	color: #969180;
+}
+
+glyph {
+	margin: 0 0.2em 0 0.7em;
+	font-family: PromptFont;
+	font-size: 1.3em;
+	color: #E6DFC9;
+}
+
+scrollbarvertical {
+	width: 1vh;
+	margin: 0.4vh 0;
+}
+
+scrollbarvertical slidertrack {
+	background-color: rgba(255, 255, 255, 6%);
+	border-radius: 0.5vh;
+}
+
+scrollbarvertical sliderbar {
+	width: 1vh;
+	min-height: 4vh;
+	background-color: #9C8D63;
+	border-radius: 0.5vh;
+}
+
+scrollbarvertical sliderbar:hover,
+scrollbarvertical sliderbar:active {
+	background-color: #C9AE62;
+}
+
+scrollbarvertical sliderarrowdec,
+scrollbarvertical sliderarrowinc {
+	height: 0;
+}

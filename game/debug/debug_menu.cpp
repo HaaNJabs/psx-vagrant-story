@@ -14,7 +14,7 @@ namespace vagrant {
 
 DebugMenu::DebugMenu() {
   warp({
-      .levels = {"save point"},
+      .levels = {"세이브 포인트"},
       .places =
           [](Core &) {
             std::vector<psx::game::WarpPlace> points;
@@ -32,13 +32,14 @@ DebugMenu::DebugMenu() {
           },
       .refusal =
           [](Core &core) {
-            return core.game->frameDriverIf<FrameDriver>() != nullptr ? std::string() : "the game loop is not running";
+            return core.game->frameDriverIf<FrameDriver>() != nullptr ? std::string() : "게임 루프가 실행 중이 아닙니다";
           },
   });
+  section("디버그");
   verb({
       .name = "start",
-      .summary = "Start a new game at a save point or the prologue, armed before the title menu opens",
-      .params = {psx::game::DebugParam::named("save point",
+      .summary = "새 게임 시작 (세이브 포인트 또는 프롤로그)",
+      .params = {psx::game::DebugParam::named("세이브 포인트",
                                               {.count =
                                                    [](Core &) {
                                                      return static_cast<int>(SavePointStart::newGameIndex()) + 1;
@@ -57,9 +58,10 @@ DebugMenu::DebugMenu() {
       .refusal =
           [](Core &core) {
             return session(core).titleExec.state() == TitleExecState::Cold ? std::string()
-                                                                           : "the title menu has already opened";
+                                                                           : "타이틀 메뉴가 이미 열렸습니다";
           },
   });
+  aboutLine("한국어 UI판 · 나눔고딕 글꼴 (SIL Open Font License)");
 }
 
 } // namespace vagrant

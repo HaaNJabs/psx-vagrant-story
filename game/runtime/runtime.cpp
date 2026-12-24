@@ -14,6 +14,7 @@
 #include "render/battle_menu.h"
 #include "runtime/session.h"
 #include "title/settings.h"
+#include "vagrant_menu_skin.h"
 
 #include <lucent/log.h>
 
@@ -149,6 +150,10 @@ std::span<const psx::game::TitleIntSetting> Runtime::titleIntSettings() const {
 
 const psx::present::GuestWidescreenProjection *Runtime::guestWidescreenProjection() const {
   return &widescreen_;
+}
+
+const psx::ui::MenuSkin *Runtime::menuSkin() const {
+  return &vagrant_menu::skin;
 }
 
 psx::present::ReplayFrame *Runtime::replayFrame(Core &core) {
