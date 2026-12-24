@@ -77,12 +77,12 @@ OverlayImages::OverlayImages(Core &core)
                              "BATTLE.PRG",
                              0x80069000u,
                              581388u,
-                             "da7e0db451cb15cadfe4e289c6c2da5017b4ff6288c885a90a530c3892a4d9f2"},
+                             "3a050ed97614c32d2fa2b0b6afdad406c68c8dd27445204e13477e7983436648"},
                             {OverlayKind::InitBattle,
                              "INITBTL.PRG",
                              0x800F9800u,
                              7036u,
-                             "85c1fc712b6194149b7d1e7c899df261cc9920967f100a8daea916413f98831a"}}}) {
+                             "cc98d37a65b442eb18d34ec0bc9183b1e9c82da3d4a1d21cf47589dabe82e702"}}}) {
 }
 
 OverlayImages::OverlayImages(Core &core, std::array<OverlaySpec, 3> specs) : core_(core), specs_(std::move(specs)) {
