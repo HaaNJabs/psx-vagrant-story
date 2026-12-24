@@ -121,16 +121,61 @@ const OverlaySpec *OverlayImages::specFor(OverlayKind kind) const {
   return found == specs_.end() ? nullptr : &*found;
 }
 
-OverlayLoadResult OverlayImages::adoptPlugin(std::uint32_t lba, std::uint32_t destination) {
-  const auto found =
-      std::find_if(std::begin(kPlugins), std::end(kPlugins), [lba, destination](const PluginEntry &entry) {
-        return entry.lba == lba && entry.base == destination;
-      });
-  if (found == std::end(kPlugins)) {
+OverlayLoadResult OverlayImages::adoptPlugin(std::uint32_t lba, std::uint32_t destination, std::uint32_t byteCount) {
+  // Plugin slots 1 and 2 take any catalogued (or content-identified) overlay; slot 0 (0x80069000) takes a
+  // catalogued overlay such as ENDING.PRG, while TITLE and BATTLE come through their own measured transfers.
+  const auto slot = slotFor(destination);
+  if (!slot || byteCount == 0u) {
     return {std::nullopt, {}};
   }
-  plugin_ = {OverlayKind::Plugin, found->name, found->base, found->byteCount, found->sha256};
-  return adoptTransfer(OverlayKind::Plugin);
+  const std::uint32_t physical = destination & 0x1fffffffu;
+  if (physical > sizeof(core_.ram) || byteCount > sizeof(core_.ram) - physical) {
+    return {std::nullopt, {}};
+  }
+  const std::span<const std::uint8_t> bytes{core_.ram + physical, byteCount};
+  const auto digestOf = [](std::span<const std::uint8_t> image) {
+    return lucent::content::sha256({reinterpret_cast<const std::byte *>(image.data()), image.size()});
+  };
+  const std::string digestHex = lucent::content::sha256_hex(digestOf(bytes));
+  const PluginEntry *found = nullptr;
+  for (const PluginEntry &entry : kPlugins) {
+    if (entry.lba != 0u && entry.lba == lba && entry.base == destination && entry.byteCount == byteCount) {
+      found = &entry;
+      break;
+    }
+  }
+  if (found == nullptr) {
+    for (const PluginEntry &entry : kPlugins) {
+      if (entry.base == destination && entry.byteCount == byteCount && digestHex == entry.sha256) {
+        found = &entry;
+        break;
+      }
+    }
+  }
+  // A load may count whole sectors; the file is then the catalogue row's prefix.
+  if (found == nullptr) {
+    for (const PluginEntry &entry : kPlugins) {
+      if (entry.base == destination && entry.byteCount < byteCount &&
+          lucent::content::sha256_hex(digestOf(bytes.first(entry.byteCount))) == entry.sha256) {
+        found = &entry;
+        break;
+      }
+    }
+  }
+  if (*slot == 0u && found == nullptr) {
+    return {std::nullopt, {}};
+  }
+  const std::string name = found != nullptr ? found->name : lucent::format("overlay-lba{}", lba);
+  const std::string sha256 = found != nullptr ? found->sha256 : digestHex;
+  const std::size_t imageBytes = found != nullptr ? found->byteCount : bytes.size();
+  plugin_ = {OverlayKind::Plugin, name, destination, static_cast<std::uint32_t>(imageBytes), sha256};
+  lucent::info("vagrant-overlays",
+               "{} loaded at 0x{:08X} ({} bytes){}",
+               name,
+               destination,
+               imageBytes,
+               found != nullptr ? "" : " — not in the catalogue, published by content");
+  return publish(OverlayKind::Plugin, bytes.first(imageBytes), {}, true);
 }
 
 OverlayLoadResult OverlayImages::load(OverlayKind kind, std::span<const std::uint8_t> bytes) {
@@ -202,7 +247,15 @@ OverlayLoadResult OverlayImages::publish(OverlayKind kind,
                  "{} SHA-256 differs from the Japanese retail image; accepting the same-size patched image",
                  spec->name);
   }
-  if (core_.imageCatalog().resolve(spec->guestBase) != active_[*slot]) {
+  const std::optional<psx::cpu::ImageIdentity> current = core_.imageCatalog().resolve(spec->guestBase);
+  const bool heldByThisSlot = current == active_[*slot];
+  // A larger plugin loaded in another slot (MAINMENU at 0x800F9800 reaches over 0x80102800) owns the base of the
+  // slot a smaller plugin is about to take; the newer activation takes precedence over it.
+  const bool coveredByAnotherSlot =
+      current.has_value() && std::any_of(active_.begin(), active_.end(), [&current](const auto &identity) {
+        return identity.has_value() && *identity == *current;
+      });
+  if (!heldByThisSlot && !coveredByAnotherSlot) {
     return {std::nullopt, spec->name + " slot residency changed outside its owner"};
   }
   for (std::size_t offset = 0; offset < sectorTail.size(); ++offset) {

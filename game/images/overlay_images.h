@@ -60,11 +60,13 @@ public:
   OverlayLoadResult loadTransfer(OverlayKind kind, std::span<const std::uint8_t> sectors);
   // Admits bytes already delivered to the slot; the caller proves the transfer completed.
   OverlayLoadResult adoptTransfer(OverlayKind kind);
-  // A disc file the game just read to `destination`: when it is one of the plugin overlays (EFFECT/PLG*.BIN, EFFPURGE,
-  // SCREFF2, MAINMENU at INITBTL's base; MENU?.PRG at 0x80102800), publishes it in that base's slot after the
-  // SHA-256 check. A load that is no
-  // plugin answers an empty detail; a plugin whose bytes differ from the retail disc answers the refusal.
-  OverlayLoadResult adoptPlugin(std::uint32_t lba, std::uint32_t destination);
+  // A disc file the game just read to `destination` (already in RAM, `byteCount` bytes): when `destination` is one of
+  // the plugin slots (EFFECT/PLG*.BIN, EFFPURGE.BIN, SCREFF2.PRG and MAINMENU.PRG at INITBTL's 0x800F9800;
+  // MENU?.PRG at 0x80102800), publishes it in that slot as an active image. The catalogue row is found by LBA when
+  // one is recorded, else by base, byte count and SHA-256; an overlay the catalogue does not name is still published
+  // under a generated name so code entering the loaded slot is never left without an image identity. A load to any
+  // other address answers an empty detail.
+  OverlayLoadResult adoptPlugin(std::uint32_t lba, std::uint32_t destination, std::uint32_t byteCount);
   // The generation `kind` holds now, or nothing when another image owns its slot.
   std::optional<psx::cpu::ImageIdentity> resident(OverlayKind kind) const;
 

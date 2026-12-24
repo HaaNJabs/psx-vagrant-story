@@ -39,8 +39,8 @@ void readSectors(Core &core, std::uint32_t lba, std::uint32_t size, std::uint32_
     core.mem_w8(destination + static_cast<std::uint32_t>(offset), transfer.sectors[offset]);
   }
   lucent::debug("vagrant-cd", "disk load LBA {} size {} -> 0x{:08X}", lba, size, destination);
-  // Code landing in the overlay slot is published as an image before anything can enter it.
-  const OverlayLoadResult published = session(core).overlayImages.adoptPlugin(lba, destination);
+  // Code landing in an overlay slot is published as an image before anything can enter it.
+  const OverlayLoadResult published = session(core).overlayImages.adoptPlugin(lba, destination, size);
   if (!published && !published.detail.empty()) {
     lucent::error("vagrant-cd", "disk load LBA {}: {}", lba, published.detail);
     std::abort();
