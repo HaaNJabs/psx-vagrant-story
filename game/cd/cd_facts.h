@@ -19,9 +19,9 @@ inline constexpr std::uint32_t kDriveStatus = 0x80032208u;
 
 // _diskReset leaf and state addresses.
 inline constexpr std::uint32_t kDsFlush = 0x800243A0u;
-inline constexpr std::uint32_t kDiskState = 0x80055D10u;
-inline constexpr std::uint32_t kDsControlBuffer = 0x80055D2Cu;
-inline constexpr std::uint32_t kCdReadBuffer = 0x80050110u;
+inline constexpr std::uint32_t kDiskState = 0x80055D08u;
+inline constexpr std::uint32_t kDsControlBuffer = 0x80055D24u;
+inline constexpr std::uint32_t kCdReadBuffer = 0x80050108u;
 
 // libcd's sync-callback slot (CdSyncCallback), the interrupt-code byte its ISR sets and the 8-byte result it hands the
 // callback; libds registers ds_cbsync (0x80024F34) there.
@@ -68,7 +68,7 @@ inline constexpr std::uint32_t kDiskStateMachine = 0x800443CCu;
 // `vs_main_diskLoadFile(lba, bytes, dest)` and the `_diskInitRead` it opens with (fields, cdLoc, state 5).
 inline constexpr std::uint32_t kDiskLoadFile = 0x8004493Cu;
 inline constexpr std::uint32_t kDiskInitRead = 0x80044340u;
-inline constexpr std::uint32_t kSlots = 0x800501E0u;
+inline constexpr std::uint32_t kSlots = 0x800501D8u;
 inline constexpr std::uint32_t kSlotCount = 32u;
 inline constexpr std::uint32_t kSlotStride = 0x14u;
 inline constexpr std::uint32_t kSlotState = 0x0u;    // s16
@@ -76,8 +76,8 @@ inline constexpr std::uint32_t kSlotPriority = 0x2u; // s16
 inline constexpr std::uint32_t kSlotLba = 0x4u;
 inline constexpr std::uint32_t kSlotSize = 0x8u;
 inline constexpr std::uint32_t kSlotDestination = 0x10u;
-inline constexpr std::uint32_t kCounts = 0x80050460u; // u16 processing, u16 queued
-inline constexpr std::uint32_t kDisk = 0x80055D10u;
+inline constexpr std::uint32_t kCounts = 0x80050458u; // u16 processing, u16 queued
+inline constexpr std::uint32_t kDisk = 0x80055D08u;
 inline constexpr std::uint32_t kDiskBufferMode = 0x2Cu;
 inline constexpr std::uint32_t kDiskSectorsDelivered = 0x04u;
 inline constexpr std::uint32_t kDiskSectorCount = 0x08u;

@@ -8,7 +8,7 @@
 
 namespace vagrant {
 
-// Header facts from the authenticated SLUS_010.40; the framework image view holds only mapping facts.
+// Header facts from the authenticated SLPS_023.77 (Japanese retail); the framework image view holds only mapping facts.
 struct ResidentHeaderFacts {
   std::uint32_t entry;
   std::uint32_t globalPointer;
@@ -28,18 +28,21 @@ inline constexpr ResidentHeaderFacts kResidentHeader{
 };
 
 // Catalog name of this generation; provisioning names the same strings.
-inline constexpr std::string_view kResidentImageName = "SLUS_010.40";
+inline constexpr std::string_view kResidentImageName = "SLPS_023.77";
 
 // The measured file size: PS-X header plus text.
 inline constexpr std::size_t kResidentFileBytes = 0x800u + kResidentHeader.textBytes;
 
-// SLUS_010.40 as the host authenticates it; the SHA-256 is of the file whose SHA-1 rood-reverse states.
+// SLPS_023.77 (Japanese retail) as the host authenticates it; the SHA-256 is the Japanese retail executable.
+// A Korean fan patch that leaves SLPS_023.77 untouched is accepted; a patch that edits this file needs its
+// digest added here (psxport admits a single digest per title).
+// discCrc32 is only shown as a hint: pristine Japanese disc 74C57FC7, Korean-patched disc A59629DE.
 inline constexpr psx::host::TitleIdentity kTitleIdentity{
     .displayName = "Vagrant Story",
     .serial = kResidentImageName,
     .slug = "vagrant",
     .fileSize = kResidentFileBytes,
-    .sha256 = "51dfdf15a58f7de8505742b5050de2951b133ed5ce801b08bff7f60b76e5d1bf",
+    .sha256 = "5e2c9ad135d4f32418a02f785b9fa3687ab738b1f2d91dc7ef7a74648345250d",
     .entry = kResidentHeader.entry,
     .globalPointer = kResidentHeader.globalPointer,
     .textAddress = kResidentHeader.textAddress,
@@ -48,7 +51,7 @@ inline constexpr psx::host::TitleIdentity kTitleIdentity{
     .stackOffset = kResidentHeader.stackOffset,
     .discEnvVar = "PSXPORT_VAGRANT_DISC",
     .discExecutablePath = kResidentImageName,
-    .discCrc32 = "EB695A2E",
+    .discCrc32 = "74C57FC7",
 };
 
 } // namespace vagrant

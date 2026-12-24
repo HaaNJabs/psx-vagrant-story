@@ -14,7 +14,7 @@ namespace {
 using render::readGuest;
 
 // rood-reverse BATTLE.PRG `gims` (5BF94.c): Gim[3] from vs_main_allocHeapR, null while none is loaded.
-inline constexpr std::uint32_t kGims = 0x800EB9BCu;
+inline constexpr std::uint32_t kGims = 0x800EC060u;
 inline constexpr std::uint32_t kGimCount = 3u;
 inline constexpr std::uint32_t kGimStride = 0x3F8u;
 inline constexpr std::uint32_t kGimFlags = 0x0u;      // u16: bit 0 visible, bits 3-5 drawMode, bits 6-8 loadState

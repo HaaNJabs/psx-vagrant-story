@@ -25,13 +25,13 @@ public:
       0x0705011Du, 0x06080120u, 0x04080139u, 0x04080147u, 0x0904014Fu, 0x010300A2u, 0x150C00A3u,
       0x030200D0u, 0x060600D1u, 0x1007008Bu, 0x010400ABu, 0x05020055u, 0x07060063u, 0x0A0400D2u};
   // BATTLE.PRG func_8007C694 and the step word it sets; 0 is no transition in flight.
-  static constexpr std::uint32_t kLocationTransition = 0x8007C694u;
-  static constexpr std::uint32_t kScreenTransitionStep = 0x800F1A48u;
+  static constexpr std::uint32_t kLocationTransition = 0x8007CE3Cu;
+  static constexpr std::uint32_t kScreenTransitionStep = 0x800F3030u;
   // Resident `vs_main_locationZoneMapIds`: a zone byte and a map byte per location.
   static constexpr std::uint32_t kLocationZoneMapIds = 0x8004F0CCu;
   // BATTLE `battleLoopState` (D_800F196C): the menu, and so Teleportation, opens only in free roam (1); an event or
   // transition owns the field otherwise and its loads would be abandoned.
-  static constexpr std::uint32_t kBattleLoopState = 0x800F196Cu;
+  static constexpr std::uint32_t kBattleLoopState = 0x800F2F54u;
   static constexpr std::uint32_t kFreeRoam = 1u;
   static constexpr std::uint32_t kTeleportEffect = 0u;
   static constexpr std::uint32_t kTeleportSpeed = 8u;

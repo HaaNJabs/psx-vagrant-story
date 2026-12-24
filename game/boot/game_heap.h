@@ -8,8 +8,8 @@ namespace vagrant::heap {
 
 // Guest call sites the allocator is native: `_sysReinit` at 0x80042B2C and `vs_main_initHeap` at 0x80043F74.
 inline constexpr std::uint32_t kInitHeap = 0x80043F74u;
-inline constexpr std::uint32_t kControlA = 0x800501A8u;
-inline constexpr std::uint32_t kControlB = 0x800501B8u;
+inline constexpr std::uint32_t kControlA = 0x800501A0u;
+inline constexpr std::uint32_t kControlB = 0x800501B0u;
 
 // Arena `_sysReinit` builds at 0x80042B2C, above the loaded image.
 inline constexpr std::uint32_t kArenaBase = 0x8010C000u;

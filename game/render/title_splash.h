@@ -18,7 +18,8 @@ enum class TitleSplashState : std::uint8_t {
   Complete,
 };
 
-// Host owner for TITLE's publisher/developer splash; each retail VSync returns to the frame owner.
+// Host owner for TITLE's Japanese developer splash (_displayPublisherAndDeveloper 0x8006FDCC); each retail
+// VSync returns to the frame owner.
 class TitleSplashPhase {
 public:
   TitleSplashPhase();
@@ -39,7 +40,6 @@ public:
   bool load(psx::platform::BlobReader &in, std::string &error);
 
 private:
-  void beginPublisherField(Core &core);
   void beginDeveloperField(Core &core);
   void finishEnvironment(Core &core);
   void setDisplayEnvironments(Core &core, std::uint32_t index);

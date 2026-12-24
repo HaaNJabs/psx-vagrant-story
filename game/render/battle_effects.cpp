@@ -20,17 +20,17 @@ using battle_packets::project;
 using battle_packets::Projected;
 
 // func_800BB874 (4DEA8.c): one LINE_F2 per odd row from x 0 to the published width, then a DR_TPAGE.
-constexpr std::uint32_t kScanlines = 0x800BB874u;
+constexpr std::uint32_t kScanlines = 0x800BBFC4u;
 constexpr std::uint32_t kLineF2Bytes = 0x10u;
 constexpr std::uint32_t kScanlineTPageBytes = 0x08u;
 constexpr std::uint8_t kLineF2SemiTrans = 0x42u;
 
 // The room particle state (146C.c, set by setParticleEffect): D_800F1DD4_t[*0x800F1DC0] at *0x800F1DD4.
-constexpr std::uint32_t kTickSpeed = 0x8005E24Cu; // vs_gametime_tickspeed
-constexpr std::uint32_t kFrozen = 0x800F1BA4u;
-constexpr std::uint32_t kFall = 0x800F1D98u; // s16[3]: one tick's drift
-constexpr std::uint32_t kParticleCount = 0x800F1DC0u;
-constexpr std::uint32_t kParticles = 0x800F1DD4u;
+constexpr std::uint32_t kTickSpeed = 0x8005E244u; // vs_gametime_tickspeed
+constexpr std::uint32_t kFrozen = 0x800F318Cu;
+constexpr std::uint32_t kFall = 0x800F3380u; // s16[3]: one tick's drift
+constexpr std::uint32_t kParticleCount = 0x800F33A8u;
+constexpr std::uint32_t kParticles = 0x800F33BCu;
 constexpr std::uint32_t kParticleBytes = 0x10u;
 constexpr std::uint32_t kLanded = 0x0Cu;  // u8 unkC: 0 in the air, 1 on the floor
 constexpr std::uint32_t kAge = 0x0Du;     // u8 unkD
@@ -44,15 +44,15 @@ constexpr std::int32_t kReachRight = 960;
 
 // Resident rand and BATTLE's particle helpers, called as the passes call them.
 constexpr std::uint32_t kRand = 0x80026EC4u;
-constexpr std::uint32_t kRespawn = 0x80090A1Cu;      // func_80090A1C: back to the top of the room
-constexpr std::uint32_t kFloorHeight = 0x8008DC7Cu;  // func_8008DC7C(x, z)
-constexpr std::uint32_t kEmberRespawn = 0x8008FA14u; // func_8008FA14
-constexpr std::uint32_t kFloorCell = 0x8008B764u;    // func_8008B764(x / 128, z / 128, 0): the MpdTile under a point
+constexpr std::uint32_t kRespawn = 0x8009116Cu;      // func_80090A1C: back to the top of the room
+constexpr std::uint32_t kFloorHeight = 0x8008E3CCu;  // func_8008DC7C(x, z)
+constexpr std::uint32_t kEmberRespawn = 0x80090164u; // func_8008FA14
+constexpr std::uint32_t kFloorCell = 0x8008BEB4u;    // func_8008B764(x / 128, z / 128, 0): the MpdTile under a point
 constexpr std::uint32_t kCellKindMask = 0x1Fu;       // MpdTile unk0_0
 constexpr std::uint32_t kCellNoFloor = 0x1Fu;
 
 // func_8008F440: the rain pass.
-constexpr std::uint32_t kRain = 0x8008F440u;
+constexpr std::uint32_t kRain = 0x8008FB90u;
 constexpr std::uint32_t kLineG2Bytes = 0x14u;
 constexpr std::uint8_t kLineG2Words = 4u;
 constexpr std::uint8_t kLineG2SemiTrans = 0x52u;
@@ -69,13 +69,13 @@ constexpr std::uint8_t kSplashBottom = 208u;
 constexpr std::uint16_t kSplashClut = (226u << 6u) | (1008u >> 4u);
 
 // func_8008FDC4: the snow pass, two TILEs a flake.
-constexpr std::uint32_t kFlakes = 0x8008FDC4u;
+constexpr std::uint32_t kFlakes = 0x80090514u;
 constexpr std::uint8_t kTileWords = 3u;
 constexpr std::uint8_t kTileSemiTrans = 0x62u;
 constexpr std::uint32_t kTileBytes = 0x10u;
 
 // func_8008FAC8: the rising ember pass, one POLY_G4 a particle.
-constexpr std::uint32_t kEmbers = 0x8008FAC8u;
+constexpr std::uint32_t kEmbers = 0x80090218u;
 constexpr std::int32_t kEmberTop = -1024;
 constexpr std::int32_t kEmberNearDepth = 64;
 constexpr std::int16_t kEmberLength = 192;
@@ -85,9 +85,9 @@ constexpr std::uint32_t kPolyG4Bytes = 0x24u;
 constexpr std::uint32_t kTPageEmbers = 0x20u; // getTPage(0, 1, 0, 0)
 
 // func_80090434: the screen-space dust pass, linked at OT[4].
-constexpr std::uint32_t kDust = 0x80090434u;
-constexpr std::uint32_t kDustOrigin = 0x800F1CE0u; // D_800F1CE0, read as an SVECTOR
-constexpr std::uint32_t kDustFade = 0x800F1DC7u;   // s8 D_800F1DC7: rises to 96 while frozen
+constexpr std::uint32_t kDust = 0x80090B84u;
+constexpr std::uint32_t kDustOrigin = 0x800F32C8u; // D_800F1CE0, read as an SVECTOR
+constexpr std::uint32_t kDustFade = 0x800F33AFu;   // s8 D_800F1DC7: rises to 96 while frozen
 constexpr std::int32_t kDustFadeMax = 96;
 constexpr std::int32_t kDustDepth = 4;
 constexpr std::uint32_t kLastX = 0x08u; // s16 unk8: last frame's screen point, -1 before one

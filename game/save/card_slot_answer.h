@@ -9,7 +9,7 @@ class Core;
 namespace vagrant::card_slot {
 
 // The overlays that hold the two menus.
-inline constexpr std::uint32_t kTitleBase = 0x80068800u;
+inline constexpr std::uint32_t kTitleBase = 0x80069000u;
 inline constexpr std::uint32_t kMenuBase = 0x80102800u; // MENU7.PRG, the pause menu's Data page and the container
 
 // Overrides the two menus of the overlay just published at `base`; nothing when another overlay is there.

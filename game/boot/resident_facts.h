@@ -4,7 +4,7 @@
 
 namespace vagrant::resident {
 
-// Resident/TITLE guest leaf addresses from SLUS_010.40; the VSync calls are dispatched, not native.
+// Resident/TITLE guest leaf addresses from SLPS_023.77; the VSync calls are dispatched, not native.
 inline constexpr std::uint32_t kCxxMain = 0x8001F5ECu;
 inline constexpr std::uint32_t kSetVideoMode = 0x80020354u;
 inline constexpr std::uint32_t kSetDispMask = 0x800285B8u;
@@ -32,23 +32,23 @@ inline constexpr std::uint32_t kResetPadAct = 0x80043668u;
 inline constexpr std::uint32_t kReverbOff = 0x8001E5C4u;
 inline constexpr std::uint32_t kDsInit = 0x800238C4u;
 inline constexpr std::uint32_t kInitRand = 0x8004274Cu;
-inline constexpr std::uint32_t kResetEnabled = 0x80055C88u;
-inline constexpr std::uint32_t kSaveGameClearData = 0x8005E214u;
-inline constexpr std::uint32_t kPadBuffer0 = 0x8005DFF0u;
-inline constexpr std::uint32_t kPadBuffer1 = 0x8005E012u;
+inline constexpr std::uint32_t kResetEnabled = 0x80055C80u;
+inline constexpr std::uint32_t kSaveGameClearData = 0x8005E20Cu;
+inline constexpr std::uint32_t kPadBuffer0 = 0x8005DFE8u;
+inline constexpr std::uint32_t kPadBuffer1 = 0x8005E00Au;
 
 inline constexpr std::uint32_t kOverlayGetSp = 0x80010AA4u;
-inline constexpr std::uint32_t kTitleOuterStack = 0x80050474u;
+inline constexpr std::uint32_t kTitleOuterStack = 0x8005046Cu;
 inline constexpr std::uint32_t kTitlePrgLba = 0x0003E800u;
-inline constexpr std::uint32_t kTitlePrgSize = 0x00087800u;
-inline constexpr std::uint32_t kTitleOverlayBase = 0x80068800u;
+inline constexpr std::uint32_t kTitlePrgSize = 0x00085800u;
+inline constexpr std::uint32_t kTitleOverlayBase = 0x80069000u;
 
 // `vs_main_execTitle` 0x80042BAC: 0x18-byte frame (s0 at +0x10, ra at +0x14), s0 = 0x8005DFD0 (the overlay stack slot).
 // Its tail resumes at the instruction after the TITLE call and returns into `vs_main_exec`.
 inline constexpr std::uint32_t kExecTitleFrameSize = 0x18u;
 inline constexpr std::uint32_t kExecTitleSavedS0 = 0x10u;
 inline constexpr std::uint32_t kExecTitleSavedRa = 0x14u;
-inline constexpr std::uint32_t kExecTitleStackSlot = 0x8005DFD0u;
+inline constexpr std::uint32_t kExecTitleStackSlot = 0x8005DFC8u;
 inline constexpr std::uint32_t kExecTitleTail = 0x80042BE0u;
 inline constexpr std::uint32_t kExecTitleReturn = 0x80042C64u;
 
@@ -59,13 +59,13 @@ inline constexpr std::uint32_t kLoadTitlePrg = 0x80041F34u;
 // `_loadBattlePrg` 0x80041E4C reads BATTLE.PRG into overlay slot 0 and INITBTL.PRG into slot 1 through the CD queue.
 inline constexpr std::uint32_t kLoadBattlePrg = 0x80041E4Cu;
 inline constexpr std::uint32_t kBattlePrgLba = 0x0000044Cu;
-inline constexpr std::uint32_t kBattlePrgSize = 0x0008D800u;
-inline constexpr std::uint32_t kInitBtlPrgLba = 0x00000567u;
+inline constexpr std::uint32_t kBattlePrgSize = 0x0008E000u;
+inline constexpr std::uint32_t kInitBtlPrgLba = 0x00000568u;
 inline constexpr std::uint32_t kInitBtlPrgSize = 0x00002000u;
 inline constexpr std::uint32_t kTitleCallSite = 0x80042BD8u;
 inline constexpr std::uint32_t kTitleCallDelayWord = 0x00000000u;
-inline constexpr std::uint32_t kTitleEntry = 0x80071334u;
-inline constexpr std::uint32_t kTitleStartState = 0x80050470u;
+inline constexpr std::uint32_t kTitleEntry = 0x80071A98u;
+inline constexpr std::uint32_t kTitleStartState = 0x80050468u;
 
 inline constexpr std::uint32_t kClearImage = 0x800287D4u;
 inline constexpr std::uint32_t kDrawSync = 0x80028650u;
@@ -74,7 +74,7 @@ inline constexpr std::uint32_t kClearImage2 = 0x80028864u;
 inline constexpr std::uint32_t kLoadImage = 0x800288FCu;
 inline constexpr std::uint32_t kLoadingImageHeader = 0x80049150u;
 inline constexpr std::uint32_t kLoadingImageData = kLoadingImageHeader + 4u;
-inline constexpr std::uint32_t kProjectionDistance = 0x8005E248u;
+inline constexpr std::uint32_t kProjectionDistance = 0x8005E240u;
 
 inline constexpr std::uint32_t kReverbOn = 0x8001E5E4u;
 inline constexpr std::uint32_t kInitGeom = 0x80011C44u;
@@ -107,19 +107,19 @@ inline constexpr std::uint32_t kWave0200Lba = 0x10C65u;
 inline constexpr std::uint32_t kWave0200Size = 0x18800u;
 inline constexpr std::uint32_t kEffect00Lba = 0x128E0u;
 inline constexpr std::uint32_t kEffect00Size = 0x5800u;
-inline constexpr std::uint32_t kSfxData = 0x80050478u;
+inline constexpr std::uint32_t kSfxData = 0x80050470u;
 
-inline constexpr std::uint32_t kSoundControl0 = 0x8005FE70u;
-inline constexpr std::uint32_t kSoundControl1 = 0x8005FE74u;
-inline constexpr std::uint32_t kSoundControl2 = 0x8005FE78u;
-inline constexpr std::uint32_t kSoundControl3 = 0x8005FE7Cu;
-inline constexpr std::uint32_t kSoundControl4 = 0x8005FE80u;
-inline constexpr std::uint32_t kSoundControl5 = 0x8005FE84u;
-inline constexpr std::uint32_t kInGame = 0x8005E240u;
-inline constexpr std::uint32_t kButtonHeldFrameCount = 0x80055C90u;
-inline constexpr std::uint32_t kGameTime = 0x80061074u;
-inline constexpr std::uint32_t kGameTimeTickSpeed = 0x8005E24Cu;
-inline constexpr std::uint32_t kMainStateFlag = 0x80060068u;
+inline constexpr std::uint32_t kSoundControl0 = 0x8005FE68u;
+inline constexpr std::uint32_t kSoundControl1 = 0x8005FE6Cu;
+inline constexpr std::uint32_t kSoundControl2 = 0x8005FE70u;
+inline constexpr std::uint32_t kSoundControl3 = 0x8005FE74u;
+inline constexpr std::uint32_t kSoundControl4 = 0x8005FE78u;
+inline constexpr std::uint32_t kSoundControl5 = 0x8005FE7Cu;
+inline constexpr std::uint32_t kInGame = 0x8005E238u;
+inline constexpr std::uint32_t kButtonHeldFrameCount = 0x80055C88u;
+inline constexpr std::uint32_t kGameTime = 0x8006106Cu;
+inline constexpr std::uint32_t kGameTimeTickSpeed = 0x8005E244u;
+inline constexpr std::uint32_t kMainStateFlag = 0x80060060u;
 inline constexpr std::uint32_t kDmaCallbackTable = 0x80032128u;
 
 inline constexpr std::uint32_t kDiskStateIdle = 0u;

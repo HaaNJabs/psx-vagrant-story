@@ -16,30 +16,30 @@ namespace {
 
 // func_800CA2DC draws the gauges, the body figure, the mode mark and the status icons into the eight slots before
 // vs_scratch.unk4, after the quick menu (func_800C9FE8), which has slots of its own.
-constexpr std::uint32_t kGauges = 0x800CA2DCu;
+constexpr std::uint32_t kGauges = 0x800CAB10u;
 constexpr std::uint32_t kGaugeSlots = 8u;
 // The gauges and the figure end left of the status icons, whose row starts at x 148; the mode mark is x 236..309.
 constexpr int kIconsLeft = 148;
 constexpr int kIconsRight = 224;
 // func_8008AC78 draws the room, then the minimap into the slots 4 and 5 of vs_scratch.unk4: the whole draw area back,
 // the map's lines (func_80098F8C, its only call), the map's own draw area (x 216..312) and its frame.
-constexpr std::uint32_t kRoomAndMap = 0x8008AC78u;
-constexpr std::uint32_t kMapLines = 0x80098F8Cu;
+constexpr std::uint32_t kRoomAndMap = 0x8008B3C8u;
+constexpr std::uint32_t kMapLines = 0x800996DCu;
 constexpr std::uint32_t kMapFirstSlot = 4u;
 constexpr std::uint32_t kMapSlots = 2u;
 constexpr std::uint32_t kMapAreaSlot = 5u;
 // The table's first entry DrawOTag walks from (ot + 0x2084) past vs_scratch.unk4 (ot + 0x48).
 constexpr std::uint32_t kWalkRoot = 0x203Cu;
 // Drawers of one element at (a0, a1): the timing word, the chain count and the change of a point value.
-constexpr std::uint32_t kTimingWord = 0x800958A4u;
-constexpr std::uint32_t kChainCount = 0x80095A4Cu;
-constexpr std::uint32_t kPointChange = 0x8009695Cu;
+constexpr std::uint32_t kTimingWord = 0x80095FF4u;
+constexpr std::uint32_t kChainCount = 0x8009619Cu;
+constexpr std::uint32_t kPointChange = 0x800970ACu;
 // func_8009651C(SVECTOR *place, direction): the arrow at the edge a target is past; direction 1 left, 2 right.
-constexpr std::uint32_t kTargetArrow = 0x8009651Cu;
+constexpr std::uint32_t kTargetArrow = 0x80096C6Cu;
 constexpr std::uint32_t kArrowLeft = 1u;
 constexpr std::uint32_t kArrowRight = 2u;
 // func_800C1DC4(D_800EB9B8_unk990 *label): a body part's name, x (s16) at +4, with the line from it to the part.
-constexpr std::uint32_t kPartName = 0x800C1DC4u;
+constexpr std::uint32_t kPartName = 0x800C2510u;
 constexpr std::uint32_t kPartNameX = 4u;
 constexpr int kCentre = 160;
 

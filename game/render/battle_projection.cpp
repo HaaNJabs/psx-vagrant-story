@@ -25,13 +25,13 @@ constexpr int kEnvPointerArgument = 4;
 constexpr int kDrawWidthArgument = 7;
 
 [[noreturn]] void refuse(const char *what) {
-  lucent::error("vagrant-proj", "SLUS_010.40 guest projection owner: {}", what);
+  lucent::error("vagrant-proj", "SLPS_023.77 guest projection owner: {}", what);
   std::abort();
 }
 
 [[noreturn]] void refuseDisagreement(const char *what, int stated, int published) {
   lucent::error("vagrant-proj",
-                "SLUS_010.40 guest projection owner: {} — the framework recorded {} and the "
+                "SLPS_023.77 guest projection owner: {} — the framework recorded {} and the "
                 "coprocessor holds {}, so the leaf is not the one this owner was written against",
                 what,
                 stated,
@@ -41,7 +41,7 @@ constexpr int kDrawWidthArgument = 7;
 
 vagrant::BattleProjectionOwner *ownerFor(Core *core, const char *leaf) {
   if (!core) {
-    lucent::error("vagrant-proj", "SLUS_010.40 {} override ran with no Core", leaf);
+    lucent::error("vagrant-proj", "SLPS_023.77 {} override ran with no Core", leaf);
     std::abort();
   }
   return &vagrant::session(*core).battleProjection;
@@ -98,7 +98,7 @@ void BattleProjectionOwner::recordCentre(Core &core, std::int32_t statedX, std::
   }
   if (recordedX != statedX || recordedY != statedY) {
     lucent::error("vagrant-proj",
-                  "SLUS_010.40 SetGeomOffset was handed OFX {} OFY {} and the framework recorded "
+                  "SLPS_023.77 SetGeomOffset was handed OFX {} OFY {} and the framework recorded "
                   "{} and {}; a leaf that transforms its argument means this address is not the "
                   "leaf this owner was written against",
                   statedX,
@@ -122,7 +122,7 @@ void BattleProjectionOwner::recordScreenDistance(Core &core, std::int32_t stated
   }
   if (recorded != statedH) {
     lucent::error("vagrant-proj",
-                  "SLUS_010.40 SetGeomScreen was handed {} and the coprocessor holds {}; refusing "
+                  "SLPS_023.77 SetGeomScreen was handed {} and the coprocessor holds {}; refusing "
                   "to record a screen distance this owner cannot account for",
                   statedH,
                   published);
@@ -166,7 +166,7 @@ PublishedArea BattleProjectionOwner::readPublishedArea(Core &core, const Display
   const auto publishedHeight = core.mem_r16s(heightWord);
   if (publishedWidth != stated.statedWidth) {
     lucent::error("vagrant-proj",
-                  "SLUS_010.40 published a {} wide draw area and the leaf stored {} at 0x{:08X}; "
+                  "SLPS_023.77 published a {} wide draw area and the leaf stored {} at 0x{:08X}; "
                   "these are two statements of one horizontal extent and they disagree",
                   stated.statedWidth,
                   publishedWidth,

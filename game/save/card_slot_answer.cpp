@@ -14,7 +14,7 @@ namespace vagrant::card_slot {
 namespace {
 
 // `vs_main_buttonsPressed`, after the game's own button mapping.
-constexpr std::uint32_t kButtonsPressed = 0x8005E1D0u;
+constexpr std::uint32_t kButtonsPressed = 0x8005E1C8u;
 constexpr std::uint32_t kConfirm = 0x20u; // PADRright
 constexpr std::uint32_t kCancel = 0x40u;  // PADRdown
 
@@ -38,14 +38,14 @@ struct SlotMenu {
   std::uint8_t slotsAgain; // where backing out of the saves leads
 };
 
+// Japanese TITLE.PRG (SLPS_023.77) equivalents: code entries at their JP addresses, state bytes and text/row
+// tables in the Japanese data section (uniform -0x16A0 relative to the USA image).
 constexpr SlotMenu kTitleSave{
-    "TITLE.PRG", kTitleBase, 0x8006E00Cu, 0x800DC923u, 0x800DEAC0u, 0x800DEB18u, 4u, 6u, 7u, 3u};
+    "TITLE.PRG", kTitleBase, 0x8006E88Cu, 0x800DB283u, 0x800DD420u, 0x800DD478u, 4u, 6u, 7u, 3u};
 constexpr SlotMenu kTitleLoad{
-    "TITLE.PRG", kTitleBase, 0x8006CABCu, 0x800DC8E0u, 0x800DEAC0u, 0x800DEB18u, 2u, 4u, 5u, 1u};
-constexpr SlotMenu kMenuSave{
-    "MENU7.PRG", kMenuBase, 0x80107268u, 0x8010AAEBu, 0x8010ADF8u, 0x8010AE50u, 4u, 6u, 7u, 3u};
-constexpr SlotMenu kMenuLoad{
-    "MENU7.PRG", kMenuBase, 0x801081DCu, 0x8010AB00u, 0x8010ADF8u, 0x8010AE50u, 2u, 4u, 5u, 1u};
+    "TITLE.PRG", kTitleBase, 0x8006D33Cu, 0x800DB240u, 0x800DD420u, 0x800DD478u, 2u, 4u, 5u, 1u};
+// MENU7.PRG (the pause menu's Data page) is a plugin overlay that lives outside the four binaries mapped for the
+// Japanese disc; its Japanese menu addresses are not mapped yet, so only the TITLE save/load menus are answered here.
 
 // Over as many turns as it takes: packing a save runs longer than one field.
 void callMenu(Core &core, const SlotMenu &menu) {
@@ -59,7 +59,9 @@ template <const SlotMenu &menu> void answerSlot(Core *host) {
   bool &backingOut = session(core).cardSlotBackingOut;
   if (core.r[4] != 0u) { // the menu opens
     backingOut = false;
-    save_menu::rewordTexts(core, menu.texts);
+    // The USA build rewrote the save-menu strings into English so one card could serve both slots
+    // (save_menu::rewordTexts). The Japanese/Korean disc already carries its own text (and the Japanese glyph
+    // codes differ), so the game's own words are kept.
     callMenu(core, menu);
     return;
   }
@@ -86,9 +88,7 @@ struct Binding {
   void (*answer)(Core *);
 };
 constexpr Binding kBindings[]{{kTitleSave, answerSlot<kTitleSave>},
-                              {kTitleLoad, answerSlot<kTitleLoad>},
-                              {kMenuSave, answerSlot<kMenuSave>},
-                              {kMenuLoad, answerSlot<kMenuLoad>}};
+                              {kTitleLoad, answerSlot<kTitleLoad>}};
 
 } // namespace
 

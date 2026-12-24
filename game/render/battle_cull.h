@@ -10,7 +10,7 @@ namespace vagrant::battle_cull {
 
 // The room's quad reject (func_80098014 in the decomp): a register-convention routine entered by `jal` with the four
 // projected vertices in $t0-$t3 (x in the low half, y in the high half), answering in $at.
-inline constexpr std::uint32_t kQuadReject = 0x80098014u;
+inline constexpr std::uint32_t kQuadReject = 0x80098764u;
 
 // The retail screen the reject compares against: its immediates are 320 and 224.
 inline constexpr int kRetailWidth = 320;

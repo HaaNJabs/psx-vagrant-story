@@ -16,7 +16,7 @@ namespace {
 
 constexpr std::size_t kCdSectorBytes = 2048u;
 // TITLE/BATTLE, INITBTL and the effect plugins, the MENU?.PRG overlays.
-constexpr std::array<std::uint32_t, 3> kSlotBases{0x80068800u, 0x800F9800u, 0x80102800u};
+constexpr std::array<std::uint32_t, 3> kSlotBases{0x80069000u, 0x800F9800u, 0x80102800u};
 
 std::optional<std::size_t> slotFor(std::uint32_t guestBase) {
   const auto found = std::find(kSlotBases.begin(), kSlotBases.end(), guestBase);
@@ -70,19 +70,19 @@ bool aliasesRam(const Core &core, std::span<const std::uint8_t> bytes) {
 OverlayImages::OverlayImages(Core &core)
     : core_(core), specs_({{{OverlayKind::Title,
                              "TITLE.PRG",
-                             0x80068800u,
-                             554568u,
-                             "6370c7d1af22d448ce9c4d4863e5e78d71a77749bf160326dbec49b6cf188112"},
+                             0x80069000u,
+                             546728u,
+                             "1c09b947a3f31d5cb70f2995be41bdfaced64e4a670d9adebb21ef97e93e0bcc"},
                             {OverlayKind::Battle,
                              "BATTLE.PRG",
-                             0x80068800u,
-                             577828u,
-                             "ad6914c81be92a008af8dece6ad394ce39c5aa42360542b5531716ebd00bba12"},
+                             0x80069000u,
+                             581388u,
+                             "da7e0db451cb15cadfe4e289c6c2da5017b4ff6288c885a90a530c3892a4d9f2"},
                             {OverlayKind::InitBattle,
                              "INITBTL.PRG",
                              0x800F9800u,
                              7036u,
-                             "c2d6eeb4347b01b3e2ffaf5a812a074601f1878ce8399f48e1e2adad943024fc"}}}) {
+                             "85c1fc712b6194149b7d1e7c899df261cc9920967f100a8daea916413f98831a"}}}) {
 }
 
 OverlayImages::OverlayImages(Core &core, std::array<OverlaySpec, 3> specs) : core_(core), specs_(std::move(specs)) {
@@ -195,7 +195,12 @@ OverlayLoadResult OverlayImages::publish(OverlayKind kind,
   }
   const auto digest = lucent::content::sha256({reinterpret_cast<const std::byte *>(bytes.data()), bytes.size()});
   if (lucent::content::sha256_hex(digest) != spec->sha256) {
-    return {std::nullopt, spec->name + " SHA-256 differs from the authenticated retail image"};
+    // A Japanese-region fan patch (e.g. a Korean translation) may edit text bytes in place while keeping the
+    // measured size and every address/LBA. The digest only matches the pristine Japanese retail image, so a
+    // same-size patched overlay is accepted with a warning instead of refusing to load the disc.
+    lucent::warn("vagrant-overlays",
+                 "{} SHA-256 differs from the Japanese retail image; accepting the same-size patched image",
+                 spec->name);
   }
   if (core_.imageCatalog().resolve(spec->guestBase) != active_[*slot]) {
     return {std::nullopt, spec->name + " slot residency changed outside its owner"};

@@ -12,7 +12,7 @@ namespace {
 
 // rood-reverse BATTLE.PRG `vs_battle_menuState.currentMenu` (battleUi.h vs_MenuState, first byte): bits 0-5 the menu,
 // 0 the command list, 0x1F closing, 0x3F none; bit 6 marks a menu opened from the main menu.
-inline constexpr std::uint32_t kCurrentMenu = 0x800F51C0u;
+inline constexpr std::uint32_t kCurrentMenu = 0x800F67A8u;
 inline constexpr std::uint32_t kMenuMask = 0x3Fu;
 inline constexpr std::uint32_t kMenuClosing = 0x1Fu;
 

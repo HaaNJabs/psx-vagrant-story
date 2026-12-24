@@ -5,9 +5,9 @@
 namespace vagrant::title_memcard {
 
 // TITLE.PRG memcard facts; the two CD-queue transfers become direct disc reads.
-inline constexpr std::uint32_t kOwner = 0x8006A49Cu;
+inline constexpr std::uint32_t kOwner = 0x8006ACDCu;
 inline constexpr std::uint32_t kAllocHeap = 0x80043EC4u;
-inline constexpr std::uint32_t kDrawImage = 0x80068BDCu;
+inline constexpr std::uint32_t kDrawImage = 0x800693DCu;
 inline constexpr std::uint32_t kAllocateCdQueueSlot = 0x80044B10u;
 inline constexpr std::uint32_t kFreeCdQueueSlot = 0x80044B80u;
 inline constexpr std::uint32_t kCdEnqueue = 0x80044BC4u;
@@ -27,14 +27,14 @@ inline constexpr std::uint32_t kTextTableOffset = 0x00001000u;
 inline constexpr std::uint32_t kSaveFileInfoOffset = 0x00002000u;
 inline constexpr std::uint32_t kDirectoryEntryOffset = 0x00002280u;
 
-inline constexpr std::uint32_t kSpmcimgPointer = 0x800DEAB8u;
-inline constexpr std::uint32_t kMcdataPointer = 0x800DEABCu;
-inline constexpr std::uint32_t kTextTablePointer = 0x800DEAC0u;
-inline constexpr std::uint32_t kDirectoryEntryPointer = 0x800DEB04u;
-inline constexpr std::uint32_t kSaveFileInfoPointer = 0x800DEB08u;
-inline constexpr std::uint32_t kEventDescriptors = 0x800DEA98u;
-inline constexpr std::uint32_t kEventSpecs = 0x80072894u;
-inline constexpr std::uint32_t kInitState = 0x800DC8C4u;
+inline constexpr std::uint32_t kSpmcimgPointer = 0x800DD418u;
+inline constexpr std::uint32_t kMcdataPointer = 0x800DD41Cu;
+inline constexpr std::uint32_t kTextTablePointer = 0x800DD420u;
+inline constexpr std::uint32_t kDirectoryEntryPointer = 0x800DD464u;
+inline constexpr std::uint32_t kSaveFileInfoPointer = 0x800DD468u;
+inline constexpr std::uint32_t kEventDescriptors = 0x800DD3F8u;
+inline constexpr std::uint32_t kEventSpecs = 0x80072FF8u;
+inline constexpr std::uint32_t kInitState = 0x800DB224u;
 
 inline constexpr std::uint32_t kSpmcimgImageXy = 0x01000320u;
 inline constexpr std::uint32_t kSpmcimgImageWh = 0x010000E0u;

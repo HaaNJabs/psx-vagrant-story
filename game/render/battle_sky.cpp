@@ -18,17 +18,17 @@ using battle_packets::kOrderingTable;
 using battle_packets::kPacketCursor;
 
 // func_8008EC48 (rood-reverse BATTLE.PRG 146C.c): the room backdrop, a tiled picture, a flat fill or the sky dome.
-constexpr std::uint32_t kBackdrop = 0x8008EC48u;
-constexpr std::uint32_t kTiledBackdropShown = 0x800F1DC9u; // u8 backgroundVisible
-constexpr std::uint32_t kTiledBackdropLayout = 0x800F1DCCu;
-constexpr std::uint32_t kFlatFill = 0x800F1DC6u; // u8: the room's five sky colours are one
+constexpr std::uint32_t kBackdrop = 0x8008F398u;
+constexpr std::uint32_t kTiledBackdropShown = 0x800F33B1u; // u8 backgroundVisible
+constexpr std::uint32_t kTiledBackdropLayout = 0x800F33B4u;
+constexpr std::uint32_t kFlatFill = 0x800F33AEu; // u8: the room's five sky colours are one
 // The flat fill is one POLY_FT4 over 0..320 x 0..240; its x halves sit at these offsets.
 constexpr std::array<std::uint32_t, 2> kFillLeftX{0x08u, 0x18u};
 constexpr std::array<std::uint32_t, 2> kFillRightX{0x10u, 0x20u};
 
 // func_8009820C (2EA3C.s): 34 vertices through rtv0tr into a scratchpad table, then 64 gouraud triangles kept unless
 // all three lie past one screen edge, linked at OT + 0x1FFC.
-constexpr std::uint32_t kSkyDome = 0x8009820Cu;
+constexpr std::uint32_t kSkyDome = 0x8009895Cu;
 constexpr std::uint32_t kVertexTable = 0x1F800100u;
 constexpr std::uint32_t kVertexCount = 0x22u;
 constexpr std::uint32_t kTriangleCount = 0x40u;
@@ -40,7 +40,7 @@ constexpr std::uint32_t kPolyG3Bytes = 0x1Cu;
 
 // func_8009147C (2842C.c): the tiled backdrop, 32x32 POLY_GT4 tiles rotated by the camera roll, kept when the tile's
 // corner lies in x [-64, 384], y [-64, 304], over a black TILE at 0,0 320x240, all linked at OT + 0x1FFC.
-constexpr std::uint32_t kTiledBackdrop = 0x8009147Cu;
+constexpr std::uint32_t kTiledBackdrop = 0x80091BCCu;
 constexpr std::uint32_t kCameraRoll = 0x1F80005Cu; // vs_scratch.camera.angles.vz
 constexpr std::int32_t kOne = 4096;
 constexpr std::int32_t kTileSize = 32;

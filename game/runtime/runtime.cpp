@@ -32,7 +32,7 @@ bool matchesResidentHeader(const psx::cpu::PsxExeImage &image) {
 
 std::string headerMismatch(const psx::cpu::PsxExeImage &image) {
   std::ostringstream detail;
-  detail << "SLUS_010.40 PS-X EXE header mismatch: entry=0x" << std::hex << std::uppercase << image.entry << ", text=0x"
+  detail << "SLPS_023.77 PS-X EXE header mismatch: entry=0x" << std::hex << std::uppercase << image.entry << ", text=0x"
          << image.textAddress << "+0x" << image.textBytes;
   return detail.str();
 }

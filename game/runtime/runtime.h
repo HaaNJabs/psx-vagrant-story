@@ -23,7 +23,7 @@ public:
   psx::present::PresentationAspect presentationAspect(const Core &core) const override;
 };
 
-// Vagrant Story (SLUS_010.40) on Record: the resident boot phases, the stock libetc/libcd/libapi bindings at
+// Vagrant Story (SLPS_023.77) on Record: the resident boot phases, the stock libetc/libcd/libapi bindings at
 // this executable's addresses, the PadInitDirect buffers and the debug menu.
 class Runtime final : public psx::game::GameRuntime {
 public:

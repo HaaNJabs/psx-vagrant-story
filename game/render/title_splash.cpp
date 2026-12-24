@@ -13,10 +13,18 @@ namespace vagrant {
 
 namespace {
 
-// The developer logo's own skip: any button jumps to its fade-out.
-bool skipRequested(Core &core) {
-  return (core.mem_r32(title_splash::kButtonsState) & 0xFFFFu) != 0u;
-}
+// Japanese TITLE `_displayPublisherAndDeveloper` (0x8006FDCC): one Squaresoft logo image, then a single
+// 192-field sprite loop (fade in over fields 0..31, out over 160..191). The USA build additionally drew a
+// publisher logo and ran two 364-field loops; the Japanese build has neither.
+
+// Fields the Japanese splash runs (0xC0): i = 0..191.
+constexpr std::uint32_t kSplashFields = 0xC0u;
+// First field whose fade-out starts (0xA0); fade is (i - 0x9F) * 4.
+constexpr std::uint32_t kFadeOutStart = 0xA0u;
+// Sprite call arguments at 0x8006FED4..0x8006FED8.
+constexpr std::uint32_t kDeveloperSpriteXy = 0x00700060u;
+constexpr std::uint32_t kDeveloperSpriteClut = 0x3F40F000u;
+constexpr std::uint32_t kDeveloperSpriteWh = 0x000D0080u;
 
 } // namespace
 
@@ -45,13 +53,13 @@ void TitleSplashPhase::begin(Core &core) {
   core.mem_w32(title_splash::kSettings, core.mem_r32(title_splash::kSettings) | 0x30u);
   core.mem_w8(title_splash::kSettings + 1u, 1u);
 
-  // _displayPublisherAndDeveloper keeps this exact 0xB0-byte frame live across both 364-field loops.
+  // _displayPublisherAndDeveloper keeps this exact 0xB0-byte frame live across its field loop.
   core.r[29] -= 0xB0u;
   const std::uint32_t rect = core.r[29] + 0x90u;
   guest::writeRect(core, rect, 0, 0, 320, 512);
   services_.call4(core, title_splash::kClearImage, rect, 0u, 0u, 0u);
-  services_.call4(core, title_splash::kDrawImage, 0x00400140u, title_splash::kPublisherData, 0x00010010u, 0u);
-  services_.call4(core, title_splash::kDrawImage, 0x00000140u, title_splash::kPublisherData + 32u, 0x00300040u, 0u);
+  // The Japanese splash loads one developer image: DrawImage(0x00F00000, 0x8007308C, 0x000E0020, 0).
+  services_.call4(core, title_splash::kDrawImage, 0x00F00000u, title_splash::kDeveloperData, 0x000E0020u, 0u);
 
   const std::uint32_t disp = core.r[29] + 0x18u;
   const std::uint32_t draw = core.r[29] + 0x30u;
@@ -78,30 +86,19 @@ void TitleSplashPhase::setDisplayEnvironments(Core &core, std::uint32_t index) {
   core.mem_w16(disp + 14u, 224u);
 }
 
-void TitleSplashPhase::beginPublisherField(Core &core) {
-  std::uint32_t fade = 0u;
-  if (fieldIndex_ < 32u) {
-    fade = (31u - fieldIndex_) * 4u;
-  } else if (fieldIndex_ > 331u) {
-    fade = (fieldIndex_ - 331u) * 4u;
-  } else if (skipRequested(core)) {
-    fieldIndex_ = 331u;
-  }
-  services_.call4(core, title_splash::kDrawSprite, 0x00580020u, 0x10140000u, 0x00300100u, (fade << 16u) | 5u);
-  setDisplayEnvironments(core, fieldIndex_);
-  state_ = TitleSplashState::PublisherFieldWait;
-}
-
 void TitleSplashPhase::beginDeveloperField(Core &core) {
   std::uint32_t fade = 0u;
   if (fieldIndex_ < 32u) {
     fade = (31u - fieldIndex_) * 4u;
-  } else if (fieldIndex_ > 331u) {
-    fade = (fieldIndex_ - 331u) * 4u;
-  } else if (skipRequested(core)) {
-    fieldIndex_ = 331u;
+  } else if (fieldIndex_ >= kFadeOutStart) {
+    fade = (fieldIndex_ - (kFadeOutStart - 1u)) * 4u;
   }
-  services_.call4(core, title_splash::kDrawSprite, 0x00680060u, 0x3F40F000u, 0x000D0080u, fade << 16u);
+  services_.call4(core,
+                  title_splash::kDrawSprite,
+                  kDeveloperSpriteXy,
+                  kDeveloperSpriteClut,
+                  kDeveloperSpriteWh,
+                  fade << 16u);
   setDisplayEnvironments(core, fieldIndex_);
   state_ = TitleSplashState::DeveloperFieldWait;
 }
@@ -126,27 +123,16 @@ void TitleSplashPhase::advanceAfterField(Core &core) {
   if (state_ == TitleSplashState::InitialFieldWait) {
     services_.call1(core, title_splash::kSetDispMask, 1u);
     fieldIndex_ = 0u;
-    beginPublisherField(core);
+    beginDeveloperField(core);
     return;
   }
 
   const std::uint32_t disp = core.r[29] + 0x18u;
   const std::uint32_t draw = core.r[29] + 0x30u;
-  // Retail reads the pad only under the developer logo; the publisher logo takes the same skip.
-  services_.call0(core, title_splash::kProcessPadState);
+  // The Japanese loop does not poll the pad; it runs all 192 fields.
   services_.call1(core, title_splash::kPutDispEnv, disp);
   services_.call1(core, title_splash::kPutDrawEnv, draw);
-  if (++fieldIndex_ < 364u) {
-    if (state_ == TitleSplashState::PublisherFieldWait) {
-      beginPublisherField(core);
-    } else {
-      beginDeveloperField(core);
-    }
-    return;
-  }
-  if (state_ == TitleSplashState::PublisherFieldWait) {
-    services_.call4(core, title_splash::kDrawImage, 0x00F00000u, title_splash::kDeveloperData, 0x000E0020u, 0u);
-    fieldIndex_ = 0u;
+  if (++fieldIndex_ < kSplashFields) {
     beginDeveloperField(core);
     return;
   }

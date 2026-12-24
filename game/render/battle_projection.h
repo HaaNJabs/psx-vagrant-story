@@ -73,7 +73,7 @@ private:
 };
 
 // Installs the four leaves keyed by the image identity the resident load published; each address is
-// refused unless it resolves inside that image, because overlays reuse 0x80068800.
+// refused unless it resolves inside that image, because overlays reuse 0x80069000.
 bool installBattleProjection(Core &core, psx::cpu::ImageIdentity residentImage);
 
 } // namespace vagrant
