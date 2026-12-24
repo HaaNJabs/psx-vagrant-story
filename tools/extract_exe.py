@@ -3,7 +3,7 @@
 
   python3 tools/extract_exe.py [/path/to/disc.chd]
 
-Extracts SLUS_010.40 to scratch/bin/vagrant/, prints its PS-EXE header and checks its SHA-1 against
+Extracts SLPS_023.77 to scratch/bin/vagrant/, prints its PS-EXE header and checks its SHA-1 against
 rood-reverse. Overlays are provisioned by tools/extract_overlays.py.
 """
 import hashlib
@@ -16,9 +16,9 @@ import discdump  # noqa: E402
 from resolve_disc import resolve  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE_ON_DISC = "SLUS_010.40"
+EXE_ON_DISC = "SLPS_023.77"
 OUT_DIR = os.path.join(ROOT, "scratch", "bin", "vagrant")
-# SHA-1 rood-reverse states for SLUS_010.40, read at run time so it cannot drift from the reference.
+# SHA-1 the decomp states for this image, read at run time when present (rood-reverse has no Japanese config yet).
 REF_SPLAT = os.path.join(ROOT, "external", "rood-reverse", "config", "SLUS_010.40", "splat.yaml")
 
 
@@ -45,7 +45,7 @@ def main():
     dest = discdump.get(disc, EXE_ON_DISC, OUT_DIR)
     if not dest:
         print(f"[exe] {EXE_ON_DISC} was NOT found on {disc} — is this the right disc? "
-              "(USA retail: SLUS-01040)", file=sys.stderr)
+              "(Japanese retail: SLPS-02377)", file=sys.stderr)
         return 2
     data = open(dest, "rb").read()
     got = hashlib.sha1(data).hexdigest()

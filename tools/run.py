@@ -13,7 +13,7 @@ from port import launcher
 from port.launch_environment import player_environment
 
 ROOT = Path(__file__).resolve().parents[1]
-RESIDENT_IMAGE = Path("scratch/bin/vagrant/SLUS_010.40")
+RESIDENT_IMAGE = Path("scratch/bin/vagrant/SLPS_023.77")
 OVERLAY_DIRECTORY = Path("scratch/bin/overlays")
 
 
