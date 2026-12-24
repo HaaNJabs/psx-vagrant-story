@@ -65,6 +65,9 @@ target_include_directories(vagrant_game PUBLIC game)
 target_link_libraries(vagrant_game PUBLIC psxport)
 
 # The title's Korean overlay menu (menu.rml, menu.rcss and the NanumGothic font faces).
+# psxport.cmake was added through add_subdirectory(), so its private embed-tool variable is not in this
+# directory's scope; point it at the framework's tools/embed_menu_skin.py before calling the function.
+set(_PSXPORT_EMBED_MENU_SKIN "${PSXPORT_DIR}/tools/embed_menu_skin.py")
 psxport_add_menu_skin(vagrant_game NAME vagrant DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/menu")
 
 # The shipping product: the framework main over the title's catalog and psxport's dynarec-only executor.
