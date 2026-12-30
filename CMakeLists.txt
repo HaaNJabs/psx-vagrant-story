@@ -41,7 +41,9 @@ add_library(vagrant_game STATIC
   game/images/battle_transfer.cpp
   game/images/overlay_images.cpp
   game/images/title_transfer.cpp
+  game/input/controls.cpp
   game/input/pad_buffers.cpp
+  game/input/stick_walk.cpp
   game/render/battle_cull.cpp
   game/render/battle_cards.cpp
   game/render/battle_menu.cpp
@@ -51,6 +53,8 @@ add_library(vagrant_game STATIC
   game/render/battle_sky.cpp
   game/render/battle_projection.cpp
   game/render/title_splash.cpp
+  game/render/motion_blur.cpp
+  game/render/vision_ring.cpp
   game/runtime/runtime.cpp
   game/runtime/session.cpp
   game/runtime/title_state.cpp
@@ -59,16 +63,14 @@ add_library(vagrant_game STATIC
   game/save/title_memcard_init.cpp
   game/save/title_save_check.cpp
   game/title/save_point_start.cpp
+  game/title/game_options.cpp
   game/title/settings.cpp
-  game/title/title_exec_phase.cpp)
+  game/title/title_exec_phase.cpp
+  game/ui/options_menu.cpp)
 target_include_directories(vagrant_game PUBLIC game)
-target_link_libraries(vagrant_game PUBLIC psxport)
-
-# The title's Korean overlay menu (menu.rml, menu.rcss and the NanumGothic font faces).
-# psxport.cmake was added through add_subdirectory(), so its private embed-tool variable is not in this
-# directory's scope; point it at the framework's tools/embed_menu_skin.py before calling the function.
-set(_PSXPORT_EMBED_MENU_SKIN "${PSXPORT_DIR}/tools/embed_menu_skin.py")
-psxport_add_menu_skin(vagrant_game NAME vagrant DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/menu")
+# touch_ui: battle_hud.cpp asks psxport's TouchPad whether the touch controls show, and that header needs it.
+target_link_libraries(vagrant_game PUBLIC psxport PRIVATE touch_ui::touch_ui)
+psxport_add_menu_skin(vagrant_game NAME vagrant DIR assets/menu)
 
 # The shipping product: the framework main over the title's catalog and psxport's dynarec-only executor.
 psxport_add_product(
@@ -78,3 +80,4 @@ psxport_add_product(
   SOURCES game/product/catalog.cpp
   LIBRARIES vagrant_game
 )
+psxport_add_first_run_page(vagrant_port DIR assets/first_run)

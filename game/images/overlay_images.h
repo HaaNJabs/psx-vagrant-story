@@ -62,10 +62,10 @@ public:
   OverlayLoadResult adoptTransfer(OverlayKind kind);
   // A disc file the game just read to `destination` (already in RAM, `byteCount` bytes): when `destination` is one of
   // the plugin slots (EFFECT/PLG*.BIN, EFFPURGE.BIN, SCREFF2.PRG and MAINMENU.PRG at INITBTL's 0x800F9800;
-  // MENU?.PRG at 0x80102800), publishes it in that slot as an active image. The catalogue row is found by LBA when
-  // one is recorded, else by base, byte count and SHA-256; an overlay the catalogue does not name is still published
-  // under a generated name so code entering the loaded slot is never left without an image identity. A load to any
-  // other address answers an empty detail.
+  // MENU?.PRG at 0x80102800; ENDING.PRG at BATTLE's 0x80069000), publishes it in that slot as an active image. The
+  // catalogue row is found by LBA when one is recorded, else by base, byte count and SHA-256; an overlay the catalogue
+  // does not name is still published under a generated name so code entering the loaded slot is never left without an
+  // image identity. A load to any other address answers an empty detail.
   OverlayLoadResult adoptPlugin(std::uint32_t lba, std::uint32_t destination, std::uint32_t byteCount);
   // The generation `kind` holds now, or nothing when another image owns its slot.
   std::optional<psx::cpu::ImageIdentity> resident(OverlayKind kind) const;

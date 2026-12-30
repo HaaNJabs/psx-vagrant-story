@@ -27,6 +27,10 @@ public:
 // this executable's addresses, the PadInitDirect buffers and the debug menu.
 class Runtime final : public psx::game::GameRuntime {
 public:
+  // The game draws 224 lines, 8 below the television's first.
+  psx::present::VisibleLines visibleLines() const override {
+    return {.top = 8, .count = 224};
+  }
   Runtime();
 
   // Checks the title PS-X header, publishes the resident generation and registers its native leaves against it.
@@ -43,6 +47,12 @@ public:
   bool hostOwnsRightStick() const override;
   psx::input::CameraStickAxes cameraStickAxes() const override;
   bool mouseLook() const override;
+  psx::input::KeyLayout keyLayout() const override;
+  bool quickSaves() const override {
+    return true;
+  }
+  const psx::ui::MenuSkin *menuSkin() const override;
+  psx::input::TouchLayout touchLayout() const override;
   std::span<const psx::game::TitleIntSetting> titleIntSettings() const override;
 
   // The canvas holds the margins and BATTLE's culls widen what is drawn; the projection word is gameplay state.
@@ -61,8 +71,6 @@ public:
   const psx::game::TitleDebugMenu &debugMenu() const override {
     return debugMenu_;
   }
-  // The Korean menu skin built by psxport_add_menu_skin.
-  const psx::ui::MenuSkin *menuSkin() const override;
   // The guest-leg producer census beside the framework's run-end report.
   void reportRun(Core &core) const override;
 

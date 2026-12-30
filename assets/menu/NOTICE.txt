@@ -4,5 +4,5 @@ Licensed under the SIL Open Font License, Version 1.1 (see NanumGothic-OFL.txt).
 Source: https://github.com/google/fonts/tree/main/ofl/nanumgothic
 The two TTF files in this folder are subsets of NanumGothic-Regular.ttf and
 NanumGothic-Bold.ttf made with fontTools' pyftsubset: all Basic Latin glyphs
-(U+0020-U+007E) plus every character the Korean menu uses (Hangul syllables
-and the arrows and punctuation the menu and psxport's readouts can show).
+(U+0020-U+007E), every character the Korean menu (menu.rml) uses, and every
+Hangul syllable, arrow and punctuation mark psxport's readouts can show.

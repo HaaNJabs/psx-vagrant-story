@@ -9,6 +9,7 @@
 #include "frame/frame_driver.h"
 #include "frame/vsync_facts.h"
 #include "game.h"
+#include "input/controls.h"
 #include "platform_hle.h"
 #include "render/battle_cards.h"
 #include "render/battle_menu.h"
@@ -144,16 +145,24 @@ bool Runtime::mouseLook() const {
   return true;
 }
 
+psx::input::KeyLayout Runtime::keyLayout() const {
+  return controls::keyLayout();
+}
+
+const psx::ui::MenuSkin *Runtime::menuSkin() const {
+  return &vagrant_menu::skin;
+}
+
+psx::input::TouchLayout Runtime::touchLayout() const {
+  return controls::touchLayout();
+}
+
 std::span<const psx::game::TitleIntSetting> Runtime::titleIntSettings() const {
   return vagrant::titleIntSettings();
 }
 
 const psx::present::GuestWidescreenProjection *Runtime::guestWidescreenProjection() const {
   return &widescreen_;
-}
-
-const psx::ui::MenuSkin *Runtime::menuSkin() const {
-  return &vagrant_menu::skin;
 }
 
 psx::present::ReplayFrame *Runtime::replayFrame(Core &core) {

@@ -11,13 +11,17 @@
 #include "frame/draw_replay.h"
 #include "images/battle_transfer.h"
 #include "images/title_transfer.h"
+#include "input/stick_walk.h"
+#include "render/battle_cards.h"
 #include "render/battle_cull.h"
 #include "render/battle_effects.h"
 #include "render/battle_hud.h"
 #include "render/battle_projection.h"
 #include "render/battle_sky.h"
+#include "render/motion_blur.h"
 #include "runtime/session.h"
 #include "save/card_slot_answer.h"
+#include "ui/options_menu.h"
 
 #include <cstdlib>
 #include <lucent/log.h>
@@ -84,7 +88,7 @@ namespace {
 void loadTitleProgramOverride(Core *core) {
   const OverlayLoadResult loaded = readAndLoadTitle(*core, session(*core).overlayImages, cd::readDiscSector);
   if (loaded) {
-    card_slot::install(*core, card_slot::kTitleBase);
+    installTitleNativeOwners(*core);
     lucent::info("vagrant-owners", "TITLE.PRG reloaded as a published image");
     return;
   }
@@ -115,6 +119,14 @@ void loadBattleProgramsOverride(Core *core) {
 
 } // namespace
 
+void installTitleNativeOwners(Core &core) {
+  card_slot::install(core, card_slot::kTitleBase);
+  if (!options_menu::installTitle(core)) {
+    lucent::error("vagrant-owners", "TITLE Options entries were not installed");
+    std::abort();
+  }
+}
+
 void installBattleNativeOwners(Core &core) {
   if (!battle_cull::installBattleCull(core)) {
     lucent::error("vagrant-owners", "BATTLE room quad reject was not installed");
@@ -124,8 +136,16 @@ void installBattleNativeOwners(Core &core) {
     lucent::error("vagrant-owners", "BATTLE sky dome and backdrop were not installed");
     std::abort();
   }
+  if (!battle_cards::installBattleCards(core)) {
+    lucent::error("vagrant-owners", "BATTLE card crossfade was not installed");
+    std::abort();
+  }
   if (!battle_effects::installBattleEffects(core)) {
     lucent::error("vagrant-owners", "BATTLE scanlines and rain were not installed");
+    std::abort();
+  }
+  if (!motion_blur::installMotionBlur(core)) {
+    lucent::error("vagrant-owners", "BATTLE motion blur was not installed");
     std::abort();
   }
   if (!battle_hud::installBattleHud(core)) {
@@ -136,8 +156,16 @@ void installBattleNativeOwners(Core &core) {
     lucent::error("vagrant-owners", "BATTLE camera orbit input and free look were not installed");
     std::abort();
   }
+  if (!stick_walk::install(core)) {
+    lucent::error("vagrant-owners", "BATTLE field movement was not installed");
+    std::abort();
+  }
   if (!DrawReplay::install(core)) {
     lucent::error("vagrant-owners", "BATTLE draw tail replay was not installed");
+    std::abort();
+  }
+  if (!options_menu::installBattle(core)) {
+    lucent::error("vagrant-owners", "BATTLE Options entry was not installed");
     std::abort();
   }
 }
@@ -171,6 +199,10 @@ NativeOwnerRegistration installResidentNativeOwners(Core &core, psx::cpu::ImageI
   if (!installBattleProjection(core, residentImage)) {
     ++registration.refused;
     registration.refusedOwner = "Vagrant guest projection publication";
+  }
+  if (!DrawReplay::installResident(core, residentImage)) {
+    ++registration.refused;
+    registration.refusedOwner = "Vagrant sound and upload steps of the draw tail";
   }
   if (!registration) {
     lucent::error("vagrant-owners",

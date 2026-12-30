@@ -1,8 +1,10 @@
 #include "title/settings.h"
 
 #include "enhancement_gate.h"
+#include "title/game_options.h"
 
 #include <array>
+#include <vector>
 
 namespace vagrant {
 namespace {
@@ -12,7 +14,7 @@ const psx::config::Registration kRegistration{cvRightStickCamera};
 
 const std::array<const char *, 2> kOffOn{"꺼짐", "켜짐"};
 
-const std::array<psx::game::TitleIntSetting, 1> kTitleIntSettings{{
+const std::array<psx::game::TitleIntSetting, 1> kPortSettings{{
     {.id = "right_stick_camera",
      .label = "오른쪽 스틱 카메라",
      .unit = "",
@@ -28,7 +30,13 @@ bool rightStickCameraOn() {
 }
 
 std::span<const psx::game::TitleIntSetting> titleIntSettings() {
-  return kTitleIntSettings;
+  static const std::vector<psx::game::TitleIntSetting> settings = [] {
+    std::vector<psx::game::TitleIntSetting> all(kPortSettings.begin(), kPortSettings.end());
+    const auto own = gameOptionSettings();
+    all.insert(all.end(), own.begin(), own.end());
+    return all;
+  }();
+  return settings;
 }
 
 } // namespace vagrant
