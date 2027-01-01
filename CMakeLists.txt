@@ -8,6 +8,28 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+# place-diag (diagnostic branch only): apply the vertex-place diagnostic patch to the fetched psxport framework before
+# its sources are read. No-op when the patch file is absent or already applied.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.github/place-diag/psxport-place-diag.patch"
+   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/psxport/.git")
+  execute_process(
+    COMMAND git -C "${CMAKE_CURRENT_SOURCE_DIR}/external/psxport" apply --reverse --check
+            "${CMAKE_CURRENT_SOURCE_DIR}/.github/place-diag/psxport-place-diag.patch"
+    RESULT_VARIABLE place_diag_already
+    OUTPUT_QUIET ERROR_QUIET)
+  if(NOT place_diag_already EQUAL 0)
+    execute_process(
+      COMMAND git -C "${CMAKE_CURRENT_SOURCE_DIR}/external/psxport" apply
+              "${CMAKE_CURRENT_SOURCE_DIR}/.github/place-diag/psxport-place-diag.patch"
+      RESULT_VARIABLE place_diag_apply
+      OUTPUT_VARIABLE place_diag_out ERROR_VARIABLE place_diag_out)
+    if(NOT place_diag_apply EQUAL 0)
+      message(FATAL_ERROR "place-diag patch did not apply to external/psxport: ${place_diag_out}")
+    endif()
+    message(STATUS "place-diag: applied psxport-place-diag.patch to external/psxport")
+  endif()
+endif()
+
 # The framework owns image publication, invalidation and the Lightrec executor.
 set(PSXPORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/psxport" CACHE PATH
     "psxport framework source directory (default: external/psxport)")

@@ -1,0 +1,1856 @@
+diff --git a/runtime/cpu/executor_state.cpp b/runtime/cpu/executor_state.cpp
+index a402610..f5222cb 100644
+--- a/runtime/cpu/executor_state.cpp
++++ b/runtime/cpu/executor_state.cpp
+@@ -163,7 +163,8 @@ void ExecutorState::cop2Transfer(std::uint32_t instruction, std::uint32_t value)
+     }
+   }
+   if (move == kCop2Mfc2 || move == kCop2Cfc2) {
+-    places.overwrote(reg);
++    places.overwrote(reg, core.writerLatch.blockPc(), core.writerLatch.function(),
++                     move == kCop2Mfc2 ? GprDropKind::Cop2Overwrite : GprDropKind::Overwritten);
+   }
+ }
+ 
+@@ -185,6 +186,9 @@ void ExecutorState::storedPlace(std::uint32_t instruction, std::uint32_t address
+   }
+   if (const std::optional<NotedPlace> noted = screenPlace(reg, value)) {
+     places.note(address, value, *noted);
++  } else {
++    // Place-diag: SWC2 stored a word without a GTE place (SXY word mismatch, or a non-SXY register).
++    places.diagSwc2Unplaced(address, reg >= gte::kSxy0 && reg <= gte::kSxyP);
+   }
+ }
+ 
+@@ -199,9 +203,10 @@ void ExecutorState::loadedPlace(std::uint32_t instruction, std::uint32_t address
+     if (places.mayLoadFace(instruction)) {
+       places.faceLoaded({.function = core.writerLatch.function(), .opcode = instruction, .word = value});
+     }
+-    places.loaded(rtField(instruction), address, value);
++    places.loaded(rtField(instruction), address, value, core.writerLatch.blockPc(), core.writerLatch.function());
+   } else if (op >= kOpLb && op <= kOpLwr) {
+-    places.overwrote(rtField(instruction));
++    places.overwrote(rtField(instruction), core.writerLatch.blockPc(), core.writerLatch.function(),
++                     GprDropKind::Overwritten);
+   }
+ }
+ 
+@@ -268,9 +273,11 @@ void ExecutorState::store(std::uint32_t instruction, std::uint32_t address, std:
+   switch (width) {
+   case 1:
+     core.storeFromGuest(address, static_cast<std::uint8_t>(value));
++    core.vertexPlaces.diagPartialStore(address, width);
+     break;
+   case 2:
+     core.storeFromGuest(address, static_cast<std::uint16_t>(value));
++    core.vertexPlaces.diagPartialStore(address, width);
+     break;
+   default:
+     core.storeFromGuest(address, value);
+diff --git a/runtime/psx/config/diagnostic_config.cpp b/runtime/psx/config/diagnostic_config.cpp
+index 93883e4..501c82f 100644
+--- a/runtime/psx/config/diagnostic_config.cpp
++++ b/runtime/psx/config/diagnostic_config.cpp
+@@ -39,6 +39,10 @@ Var<std::string> cv_pad_dump_frames("PSXPORT_PAD_DUMP_AT", "", kRunOnly);
+ Var<bool> cv_no_host_pads("PSXPORT_PAD_NOPAD", false, kRunOnly);
+ Var<bool> cv_memory_census("PSXPORT_MEMCENSUS", false, kRunOnly);
+ Var<std::string> cv_memory_census_path("PSXPORT_MEMCENSUS_OUT", "", kRunOnly);
++Var<long> cv_place_diag("PSXPORT_PLACE_DIAG", 1, kRunOnly);
++Var<std::string> cv_place_diag_out("PSXPORT_PLACE_DIAG_OUT", "", kRunOnly);
++Var<long> cv_place_diag_every("PSXPORT_PLACE_DIAG_EVERY", 60, kRunOnly);
++Var<long> cv_place_diag_samples("PSXPORT_PLACE_DIAG_SAMPLES", 200, kRunOnly);
+ Var<std::string> cv_exec_trace("PSXPORT_EXEC_TRACE", "", kRunOnly);
+ Var<long> cv_exec_trace_every("PSXPORT_EXEC_TRACE_EVERY", 4096, kRunOnly);
+ Var<long> cv_exec_trace_ram_every("PSXPORT_EXEC_TRACE_RAM_EVERY", 64, kRunOnly);
+@@ -86,6 +90,10 @@ const Registration kRegistration{
+     cv_no_host_pads,
+     cv_memory_census,
+     cv_memory_census_path,
++    cv_place_diag,
++    cv_place_diag_out,
++    cv_place_diag_every,
++    cv_place_diag_samples,
+ };
+ 
+ // A malformed list arms nothing, and says so.
+@@ -275,4 +283,13 @@ std::string memory_census_path() {
+   return cv_memory_census_path.get();
+ }
+ 
++PlaceDiagConfig place_diag() {
++  PlaceDiagConfig config;
++  config.enabled = cv_place_diag.get() != 0;
++  config.path = cv_place_diag_out.get();
++  config.summaryEvery = cv_place_diag_every.get() > 0 ? cv_place_diag_every.get() : 60;
++  config.samples = cv_place_diag_samples.get() >= 0 ? cv_place_diag_samples.get() : 200;
++  return config;
++}
++
+ } // namespace psx::config
+diff --git a/runtime/psx/config/diagnostic_config.h b/runtime/psx/config/diagnostic_config.h
+index 8007b63..33b362f 100644
+--- a/runtime/psx/config/diagnostic_config.h
++++ b/runtime/psx/config/diagnostic_config.h
+@@ -84,4 +84,15 @@ bool no_host_pads();                          // PSXPORT_PAD_NOPAD
+ bool memory_census();             // PSXPORT_MEMCENSUS
+ std::string memory_census_path(); // PSXPORT_MEMCENSUS_OUT
+ 
++// Vertex-place diagnostic log (place-diag build; runtime/psx/cpu/vertex_place_diag.*).
++// PSXPORT_PLACE_DIAG=0 turns it off, _OUT names the file, _EVERY the frames per aggregate block, _SAMPLES the miss
++// sample lines kept (default 200).
++struct PlaceDiagConfig {
++  bool enabled = true;
++  std::string path;
++  long summaryEvery = 60;
++  long samples = 200;
++};
++PlaceDiagConfig place_diag();
++
+ } // namespace psx::config
+diff --git a/runtime/psx/core/core.h b/runtime/psx/core/core.h
+index 8598002..bf931d7 100644
+--- a/runtime/psx/core/core.h
++++ b/runtime/psx/core/core.h
+@@ -290,7 +290,7 @@ private:
+   // it back, so it names no writer and changes no code.
+   [[gnu::always_inline]] bool bookStore(uint8_t *p, GuestSpan store) {
+     // Inside a replay the forget goes back with the store.
+-    vertexPlaces.forget(store.address, store.bytes);
++    vertexPlaces.forget(store.address, store.bytes, writerLatch.blockPc(), writerLatch.function());
+     // A store every open run keeps outlives them, so it is booked as any other.
+     if (p && writeRollback.armed() && !writeRollback.note(p, store.bytes)) {
+       return false;
+diff --git a/runtime/psx/cpu/vertex_place_diag.cpp b/runtime/psx/cpu/vertex_place_diag.cpp
+new file mode 100644
+index 0000000..835b0cd
+--- /dev/null
++++ b/runtime/psx/cpu/vertex_place_diag.cpp
+@@ -0,0 +1,597 @@
++// vertex_place_diag.cpp — the vertex-place diagnostic log (place-diag patch).
++#include "vertex_place_diag.h"
++
++#include "diagnostic_config.h"
++
++#include <lucent/log.h>
++#include <lucent/platform.h>
++
++#include <algorithm>
++#include <chrono>
++#include <cmath>
++#include <cstdarg>
++#include <ctime>
++#include <filesystem>
++#include <optional>
++#include <system_error>
++#include <utility>
++#include <vector>
++
++namespace psx::cpu {
++namespace {
++
++using Clock = std::chrono::steady_clock;
++
++double nowMs() {
++  return std::chrono::duration<double, std::milli>(Clock::now().time_since_epoch()).count();
++}
++
++std::string localTimeText() {
++  const std::time_t now = std::time(nullptr);
++  std::tm tm{};
++#if defined(_WIN32)
++  localtime_s(&tm, &now);
++#else
++  localtime_r(&now, &tm);
++#endif
++  char text[64];
++  if (std::strftime(text, sizeof text, "%Y-%m-%d %H:%M:%S", &tm) == 0) {
++    return "?";
++  }
++  return text;
++}
++
++std::string resolveLogPath(const std::string &requested) {
++  if (!requested.empty()) {
++    return requested;
++  }
++  if (const std::optional<std::filesystem::path> executable = lucent::platform::executable_path()) {
++    if (const std::optional<std::filesystem::path> directory =
++            lucent::platform::user_data_directory(executable->stem().string())) {
++      std::string error;
++      if (lucent::platform::ensure_user_data_directory(*directory, error)) {
++        return (*directory / "vertex_place_diag.log").string();
++      }
++      lucent::warn("place-diag", "cannot make the user-data folder {}: {}", directory->string(), error);
++    }
++  }
++  std::error_code failed;
++  const std::filesystem::path cwd = std::filesystem::current_path(failed);
++  return ((failed ? std::filesystem::path(".") : cwd) / "vertex_place_diag.log").string();
++}
++
++double percent(std::uint64_t part, std::uint64_t total) {
++  return total == 0 ? 0.0 : 100.0 * static_cast<double>(part) / static_cast<double>(total);
++}
++
++// "0x80012340:12, ..." from a top list.
++template <std::size_t N, std::size_t K>
++std::string topText(const PlaceTopList<N> &list, std::size_t limit = K, bool hex = true) {
++  typename PlaceTopList<N>::Entry entries[K];
++  const std::size_t count = list.top(std::min(K, limit), entries);
++  if (count == 0) {
++    return "-";
++  }
++  std::string text;
++  char item[48];
++  for (std::size_t i = 0; i < count; ++i) {
++    if (hex) {
++      std::snprintf(item, sizeof item, "%s0x%08X:%llu", i == 0 ? "" : ", ",
++                    static_cast<unsigned>(entries[i].key), static_cast<unsigned long long>(entries[i].count));
++    } else {
++      std::snprintf(item, sizeof item, "%s%llu:%llu", i == 0 ? "" : ", ",
++                    static_cast<unsigned long long>(entries[i].key),
++                    static_cast<unsigned long long>(entries[i].count));
++    }
++    text += item;
++  }
++  if (list.overflow != 0) {
++    char more[32];
++    std::snprintf(more, sizeof more, " (+%llu other)", static_cast<unsigned long long>(list.overflow));
++    text += more;
++  }
++  return text;
++}
++
++std::string topMapText(const std::unordered_map<std::uint32_t, std::uint64_t> &counts, std::size_t limit) {
++  std::vector<std::pair<std::uint32_t, std::uint64_t>> sorted(counts.begin(), counts.end());
++  std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) {
++    return a.second != b.second ? a.second > b.second : a.first < b.first;
++  });
++  if (sorted.empty()) {
++    return "-";
++  }
++  std::string text;
++  char item[48];
++  for (std::size_t i = 0; i < sorted.size() && i < limit; ++i) {
++    std::snprintf(item, sizeof item, "%s0x%08X:%llu", i == 0 ? "" : ", ", static_cast<unsigned>(sorted[i].first),
++                  static_cast<unsigned long long>(sorted[i].second));
++    text += item;
++  }
++  if (sorted.size() > limit) {
++    char more[32];
++    std::snprintf(more, sizeof more, " (+%zu more)", sorted.size() - limit);
++    text += more;
++  }
++  return text;
++}
++
++} // namespace
++
++const char *placeMissReasonName(PlaceMissReason reason) {
++  switch (reason) {
++  case PlaceMissReason::None:
++    return "none";
++  case PlaceMissReason::Rejected:
++    return "rejected";
++  case PlaceMissReason::TrackingOff:
++    return "trackingOff";
++  case PlaceMissReason::NoGuestAddress:
++    return "noAddr";
++  case PlaceMissReason::StreamNoLookup:
++    return "streamNoLookup";
++  case PlaceMissReason::HostPacket:
++    return "hostPacket";
++  case PlaceMissReason::NotInTrackedMemory:
++    return "notTrackedMem";
++  case PlaceMissReason::NeverNoted:
++    return "neverNoted";
++  case PlaceMissReason::ClearedByStore:
++    return "clearedStore";
++  case PlaceMissReason::ClearedBySpan:
++    return "clearedSpan";
++  case PlaceMissReason::WordMismatch:
++    return "wordMismatch";
++  case PlaceMissReason::ClearedOther:
++    return "clearedOther";
++  case PlaceMissReason::Count:
++    break;
++  }
++  return "?";
++}
++
++const char *placeStoreKindName(PlaceStoreKind kind) {
++  switch (kind) {
++  case PlaceStoreKind::Unknown:
++    return "unknown";
++  case PlaceStoreKind::WordFromGpr:
++    return "sw-gprNoPlace";
++  case PlaceStoreKind::Swc2NoPlace:
++    return "swc2-noGtePlace";
++  case PlaceStoreKind::Swc2Other:
++    return "swc2-otherReg";
++  case PlaceStoreKind::PartialStore:
++    return "partialSB/SH";
++  case PlaceStoreKind::Count:
++    break;
++  }
++  return "?";
++}
++
++const char *gprDropKindName(GprDropKind kind) {
++  switch (kind) {
++  case GprDropKind::Overwritten:
++    return "overwritten";
++  case GprDropKind::LoadedUnplacedWord:
++    return "loadedUnplacedWord";
++  case GprDropKind::Cop2Overwrite:
++    return "cop2Overwrite";
++  case GprDropKind::Count:
++    break;
++  }
++  return "?";
++}
++
++VertexPlaceDiag &VertexPlaceDiag::instance() {
++  static VertexPlaceDiag diag;
++  return diag;
++}
++
++void VertexPlaceDiag::line(const char *format, ...) {
++  if (file_ == nullptr) {
++    return;
++  }
++  va_list args;
++  va_start(args, format);
++  std::vfprintf(file_, format, args);
++  va_end(args);
++  std::fputc('\n', file_);
++  std::fflush(file_);
++}
++
++void VertexPlaceDiag::openLocked(std::string_view buildIdentity) {
++  opened_ = true;
++  path_ = resolveLogPath(config::place_diag().path);
++  std::error_code failed;
++  const std::filesystem::path parent = std::filesystem::path(path_).parent_path();
++  if (!parent.empty()) {
++    std::filesystem::create_directories(parent, failed);
++  }
++  file_ = std::fopen(path_.c_str(), "wb");
++  if (file_ == nullptr) {
++    lucent::error("place-diag", "cannot write {}; the vertex-place log is off", path_);
++    enabled_ = false;
++    return;
++  }
++  lucent::info("place-diag", "vertex-place diagnostic log: {}", path_);
++  if (!headerWritten_) {
++    headerWritten_ = true;
++    line("==== psxport vertex-place diagnostic log (place-diag patch 1) ====");
++    line("build: %s", std::string(buildIdentity).c_str());
++    line("diag: vertex_place_diag patch 1 on psxport 2892f49268ab30edd7e2e2e0ef48efa69fc86e6c");
++    line("started: %s local", localTimeText().c_str());
++    line("log: %s", path_.c_str());
++    line("# F = one sealed FrameRecord (logic frame). P = one present. R = one replayed in-between. M = miss sample.");
++    line("# Vertices counted: polygon vertices and line ends. Sprites, fills, copies and uploads are not counted.");
++    line("# reason: trackingOff | noAddr (GP0 word with no guest address) | streamNoLookup (guest GP0 stream that never "
++         "looked up places) | hostPacket | notTrackedMem | neverNoted (no SWC2 ever noted this word) | clearedStore | "
++         "clearedSpan | wordMismatch | clearedOther | rejected (place found, fit check kept whole pixel)");
++    line("# vIdx = polygon vertex index within its primitive (0..3), placed/missed.");
++  }
++}
++
++void VertexPlaceDiag::logSettings() {
++  hasSettings_ = true;
++  line("# settings: scale=%d steady3d=%d smoothGeometry=%d smoothCrease=%d fps60=%d tracking=%d", scale_, depth_ ? 1 : 0,
++       smooth_ ? 1 : 0, smoothCrease_, fps60_, tracking_ ? 1 : 0);
++}
++
++void VertexPlaceDiag::notePresentConfig(std::string_view buildIdentity,
++                                        bool tracking,
++                                        bool depth,
++                                        bool smooth,
++                                        int smoothCrease,
++                                        int fps60,
++                                        int scale) {
++  if (!configured_) {
++    configured_ = true;
++    const config::PlaceDiagConfig cfg = config::place_diag();
++    enabled_ = cfg.enabled;
++    summaryEvery_ = static_cast<std::uint64_t>(cfg.summaryEvery);
++    sampleLimit_ = static_cast<std::uint64_t>(cfg.samples);
++    startedMs_ = nowMs();
++    buildIdentity_ = std::string(buildIdentity);
++    if (enabled_) {
++      openLocked(buildIdentity);
++    }
++  }
++  if (!enabled_ || file_ == nullptr) {
++    return;
++  }
++  const bool changed = !hasSettings_ || tracking_ != tracking || depth_ != depth || smooth_ != smooth ||
++                       smoothCrease_ != smoothCrease || fps60_ != fps60 || scale_ != scale;
++  tracking_ = tracking;
++  depth_ = depth;
++  smooth_ = smooth;
++  smoothCrease_ = smoothCrease;
++  fps60_ = fps60;
++  scale_ = scale;
++  if (changed) {
++    logSettings();
++  }
++}
++
++void VertexPlaceDiag::noteSealContext(std::uint32_t logicFrame, std::uint32_t displayField) {
++  logicFrame_ = logicFrame;
++  displayField_ = displayField;
++}
++
++void VertexPlaceDiag::trackingChanged(bool on) {
++  if (!enabled_ || file_ == nullptr) {
++    return;
++  }
++  line("T t=%.3fs tracking=%d (VertexPlaces::track)", (nowMs() - startedMs_) / 1000.0, on ? 1 : 0);
++}
++
++void VertexPlaceDiag::gprDrop(GprDropKind kind, std::uint32_t reg, std::uint32_t pc, std::uint32_t fn) {
++  if (!enabled_) {
++    return;
++  }
++  (void)reg;
++  (void)fn;
++  if (static_cast<std::size_t>(kind) < static_cast<std::size_t>(GprDropKind::Count)) {
++    ++pendingDrops_[static_cast<std::size_t>(kind)];
++  }
++  ++globalDropPcs_[pc];
++}
++
++void VertexPlaceDiag::missSample(std::uint64_t sequence,
++                                 std::uint8_t command,
++                                 int vertex,
++                                 const PlaceMissInfo &info,
++                                 std::uint32_t address,
++                                 std::uint32_t word,
++                                 std::uint32_t packetNode,
++                                 std::uint32_t sourceAddress) {
++  if (!enabled_ || file_ == nullptr) {
++    return;
++  }
++  const std::uint64_t shape = (static_cast<std::uint64_t>(info.reason) << 56) ^
++                              (static_cast<std::uint64_t>(info.storeKind) << 48) ^
++                              (static_cast<std::uint64_t>(info.clearerPc) * 0x9E3779B97F4A7C15ull) ^
++                              (static_cast<std::uint64_t>(info.placerSite) * 0xC2B2AE3D27D4EB4Full) ^
++                              static_cast<std::uint64_t>(info.clearerFunction);
++  std::uint64_t &seen = sampleShapes_[shape];
++  if (seen >= 3 || samplesLogged_ >= sampleLimit_) {
++    ++samplesSkipped_;
++    return;
++  }
++  ++seen;
++  ++samplesLogged_;
++  line("M seq=%llu cmd=0x%02X v=%d reason=%s addr=0x%08X word=0x%08X placerSite=0x%08X placerModel=0x%08X clearFn=0x%08X "
++       "clearPc=0x%08X storeKind=%s notedWord=0x%08X packet=0x%08X src=0x%08X t=%.3fs",
++       static_cast<unsigned long long>(sequence),
++       static_cast<unsigned>(command),
++       vertex,
++       placeMissReasonName(info.reason),
++       static_cast<unsigned>(address),
++       static_cast<unsigned>(word),
++       static_cast<unsigned>(info.placerSite),
++       static_cast<unsigned>(info.placerModel),
++       static_cast<unsigned>(info.clearerFunction),
++       static_cast<unsigned>(info.clearerPc),
++       placeStoreKindName(static_cast<PlaceStoreKind>(info.storeKind)),
++       static_cast<unsigned>(info.notedWord),
++       static_cast<unsigned>(packetNode),
++       static_cast<unsigned>(sourceAddress),
++       (nowMs() - startedMs_) / 1000.0);
++}
++
++void VertexPlaceDiag::recordSealed(std::uint64_t sequence, const PlaceFrameDiag &frame, bool tracking) {
++  if (!enabled_ || file_ == nullptr) {
++    return;
++  }
++  ++records_;
++  // Keep the summary for the presents that will show this record.
++  recent_[recentNext_] = {.seq = sequence,
++                          .verts = frame.verts,
++                          .placed = frame.placed,
++                          .rejected = frame.rejected,
++                          .missed = frame.missed};
++  recentNext_ = (recentNext_ + 1) % recent_.size();
++  if (frame.verts == 0 && frame.missed == 0 && frame.placed == 0 && frame.rejected == 0) {
++    return; // a record with no 3D vertex (movie, black, UI-only): nothing to count
++  }
++  ++framesWithVerts_;
++  totalVerts_ += frame.verts;
++  totalPlaced_ += frame.placed;
++  totalRejected_ += frame.rejected;
++  totalMissed_ += frame.missed;
++  for (std::size_t i = 0; i < kPlaceMissReasonCount; ++i) {
++    totalReasons_[i] += frame.reasons[i];
++  }
++  for (std::size_t i = 0; i < 4; ++i) {
++    totalPlacedByVertex_[i] += frame.placedByVertex[i];
++    totalMissedByVertex_[i] += frame.missedByVertex[i];
++  }
++  std::uint64_t drops = 0;
++  const std::uint64_t dropsByKind[static_cast<std::size_t>(GprDropKind::Count)] = {pendingDrops_[0], pendingDrops_[1],
++                                                                                    pendingDrops_[2]};
++  for (std::size_t i = 0; i < static_cast<std::size_t>(GprDropKind::Count); ++i) {
++    drops += pendingDrops_[i];
++    totalDrops_[i] += pendingDrops_[i];
++    pendingDrops_[i] = 0;
++  }
++  // Merge the frame's top lists into the run's aggregates.
++  const auto merge = [](const auto &list, std::unordered_map<std::uint32_t, std::uint64_t> &into) {
++    for (const auto &entry : list.entries) {
++      if (entry.count != 0) {
++        into[entry.key] += entry.count;
++      }
++    }
++  };
++  merge(frame.placedSites, globalPlacedSites_);
++  merge(frame.missClearerFns, globalClearerFns_);
++  merge(frame.missClearerPcs, globalClearerPcs_);
++  merge(frame.missPlacerSites, globalPlacerSites_);
++  merge(frame.missModels, globalModels_);
++
++  const double p = percent(frame.placed, frame.verts);
++  const double m = percent(frame.missed, frame.verts);
++  line("F seq=%llu logic=%u field=%u t=%.3fs scale=%d track=%d | prims=%llu verts=%llu placed=%llu(%.1f%%) "
++       "rejected=%llu missed=%llu(%.1f%%) | vIdx placed/missed 0:%llu/%llu 1:%llu/%llu 2:%llu/%llu 3:%llu/%llu | miss "
++       "trackOff=%llu noAddr=%llu stream=%llu hostPkt=%llu notMem=%llu never=%llu clearedStore=%llu clearedSpan=%llu "
++       "wordMismatch=%llu clearedOther=%llu | gprDrops=%llu (over=%llu loadUnplaced=%llu cop2=%llu) | topPlaceSite=%s | "
++       "topClearFn=%s topClearPc=%s topPrevSite=%s topPrevModel=%s",
++       static_cast<unsigned long long>(sequence),
++       logicFrame_,
++       displayField_,
++       (nowMs() - startedMs_) / 1000.0,
++       scale_,
++       tracking ? 1 : 0,
++       static_cast<unsigned long long>(frame.prims),
++       static_cast<unsigned long long>(frame.verts),
++       static_cast<unsigned long long>(frame.placed),
++       p,
++       static_cast<unsigned long long>(frame.rejected),
++       static_cast<unsigned long long>(frame.missed),
++       m,
++       static_cast<unsigned long long>(frame.placedByVertex[0]),
++       static_cast<unsigned long long>(frame.missedByVertex[0]),
++       static_cast<unsigned long long>(frame.placedByVertex[1]),
++       static_cast<unsigned long long>(frame.missedByVertex[1]),
++       static_cast<unsigned long long>(frame.placedByVertex[2]),
++       static_cast<unsigned long long>(frame.missedByVertex[2]),
++       static_cast<unsigned long long>(frame.placedByVertex[3]),
++       static_cast<unsigned long long>(frame.missedByVertex[3]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::TrackingOff)]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::NoGuestAddress)]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::StreamNoLookup)]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::HostPacket)]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::NotInTrackedMemory)]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::NeverNoted)]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::ClearedByStore)]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::ClearedBySpan)]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::WordMismatch)]),
++       static_cast<unsigned long long>(frame.reasons[static_cast<std::size_t>(PlaceMissReason::ClearedOther)]),
++       static_cast<unsigned long long>(drops),
++       static_cast<unsigned long long>(dropsByKind[0]),
++       static_cast<unsigned long long>(dropsByKind[1]),
++       static_cast<unsigned long long>(dropsByKind[2]),
++       topText<24, 3>(frame.placedSites).c_str(),
++       topText<24, 2>(frame.missClearerFns).c_str(),
++       topText<24, 2>(frame.missClearerPcs).c_str(),
++       topText<24, 2>(frame.missPlacerSites).c_str(),
++       topText<24, 2>(frame.missModels).c_str());
++
++  if (windowFrames_ == 0) {
++    windowFirstSeq_ = sequence;
++  }
++  windowLastSeq_ = sequence;
++  ++windowFrames_;
++  windowVerts_ += frame.verts;
++  windowPlaced_ += frame.placed;
++  windowRejected_ += frame.rejected;
++  windowMissed_ += frame.missed;
++  windowDrops_ += drops;
++  if (windowFrames_ >= summaryEvery_) {
++    line("---- aggregate: %llu logged frames (seq %llu..%llu), t=%.3fs ----",
++         static_cast<unsigned long long>(windowFrames_),
++         static_cast<unsigned long long>(windowFirstSeq_),
++         static_cast<unsigned long long>(windowLastSeq_),
++         (nowMs() - startedMs_) / 1000.0);
++    line("A window: verts=%llu placed=%llu(%.1f%%) rejected=%llu missed=%llu(%.1f%%) gprDrops=%llu",
++         static_cast<unsigned long long>(windowVerts_),
++         static_cast<unsigned long long>(windowPlaced_),
++         percent(windowPlaced_, windowVerts_),
++         static_cast<unsigned long long>(windowRejected_),
++         static_cast<unsigned long long>(windowMissed_),
++         percent(windowMissed_, windowVerts_),
++         static_cast<unsigned long long>(windowDrops_));
++    line("A run totals: frames=%llu verts=%llu placed=%llu(%.1f%%) rejected=%llu missed=%llu(%.1f%%)",
++         static_cast<unsigned long long>(framesWithVerts_),
++         static_cast<unsigned long long>(totalVerts_),
++         static_cast<unsigned long long>(totalPlaced_),
++         percent(totalPlaced_, totalVerts_),
++         static_cast<unsigned long long>(totalRejected_),
++         static_cast<unsigned long long>(totalMissed_),
++         percent(totalMissed_, totalVerts_));
++    line("A miss reasons: trackOff=%llu noAddr=%llu streamNoLookup=%llu hostPkt=%llu notTrackedMem=%llu neverNoted=%llu "
++         "clearedStore=%llu clearedSpan=%llu wordMismatch=%llu clearedOther=%llu",
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::TrackingOff)]),
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::NoGuestAddress)]),
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::StreamNoLookup)]),
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::HostPacket)]),
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::NotInTrackedMemory)]),
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::NeverNoted)]),
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::ClearedByStore)]),
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::ClearedBySpan)]),
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::WordMismatch)]),
++         static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::ClearedOther)]));
++    line("A top placed sites: %s", topMapText(globalPlacedSites_, 8).c_str());
++    line("A top miss clearer functions: %s", topMapText(globalClearerFns_, 8).c_str());
++    line("A top miss clearer PCs: %s", topMapText(globalClearerPcs_, 8).c_str());
++    line("A top miss previous placer sites: %s", topMapText(globalPlacerSites_, 8).c_str());
++    line("A top miss previous models: %s", topMapText(globalModels_, 8).c_str());
++    line("A top gpr drop PCs: %s", topMapText(globalDropPcs_, 5).c_str());
++    windowFrames_ = 0;
++    windowVerts_ = windowPlaced_ = windowRejected_ = windowMissed_ = windowDrops_ = 0;
++  }
++}
++
++void VertexPlaceDiag::notePresent(int presentFrame, std::uint64_t shownSequence, bool composed, float moment) {
++  if (!enabled_ || file_ == nullptr) {
++    return;
++  }
++  ++presents_;
++  std::uint64_t verts = 0, placed = 0, rejected = 0, missed = 0;
++  for (const RecordSummary &summary : recent_) {
++    if (summary.seq == shownSequence) {
++      verts = summary.verts;
++      placed = summary.placed;
++      rejected = summary.rejected;
++      missed = summary.missed;
++      break;
++    }
++  }
++  line("P n=%d frame=%d t=%.3fs rec=%llu kind=%s moment=%.2f scale=%d steady3d=%d smooth=%d fps60=%d track=%d | "
++       "recVerts=%llu placed=%llu rejected=%llu missed=%llu",
++       presentFrame,
++       presentFrame,
++       (nowMs() - startedMs_) / 1000.0,
++       static_cast<unsigned long long>(shownSequence),
++       composed ? "composed" : "record",
++       moment,
++       scale_,
++       depth_ ? 1 : 0,
++       smooth_ ? 1 : 0,
++       fps60_,
++       tracking_ ? 1 : 0,
++       static_cast<unsigned long long>(verts),
++       static_cast<unsigned long long>(placed),
++       static_cast<unsigned long long>(rejected),
++       static_cast<unsigned long long>(missed));
++}
++
++void VertexPlaceDiag::noteReplay(std::uint64_t shownSequence, int k, int fields, std::uint64_t verts, std::uint64_t placed) {
++  if (!enabled_ || file_ == nullptr) {
++    return;
++  }
++  ++replayedInBetweens_;
++  line("R rec=%llu k=%d/%d t=%.3fs verts=%llu placed=%llu missed=%llu(%.1f%%) | replay",
++       static_cast<unsigned long long>(shownSequence),
++       k,
++       fields,
++       (nowMs() - startedMs_) / 1000.0,
++       static_cast<unsigned long long>(verts),
++       static_cast<unsigned long long>(placed),
++       static_cast<unsigned long long>(verts >= placed ? verts - placed : 0),
++       percent(verts >= placed ? verts - placed : 0, verts));
++}
++
++void VertexPlaceDiag::finish() {
++  if (file_ == nullptr) {
++    return;
++  }
++  line("==== end summary (t=%.3fs) ====", (nowMs() - startedMs_) / 1000.0);
++  line("E records=%llu framesWithVerts=%llu presents=%llu replayedInBetweens=%llu",
++       static_cast<unsigned long long>(records_),
++       static_cast<unsigned long long>(framesWithVerts_),
++       static_cast<unsigned long long>(presents_),
++       static_cast<unsigned long long>(replayedInBetweens_));
++  line("E totals: verts=%llu placed=%llu(%.1f%%) rejected=%llu missed=%llu(%.1f%%)",
++       static_cast<unsigned long long>(totalVerts_),
++       static_cast<unsigned long long>(totalPlaced_),
++       percent(totalPlaced_, totalVerts_),
++       static_cast<unsigned long long>(totalRejected_),
++       static_cast<unsigned long long>(totalMissed_),
++       percent(totalMissed_, totalVerts_));
++  line("E vIdx placed/missed: 0:%llu/%llu 1:%llu/%llu 2:%llu/%llu 3:%llu/%llu",
++       static_cast<unsigned long long>(totalPlacedByVertex_[0]),
++       static_cast<unsigned long long>(totalMissedByVertex_[0]),
++       static_cast<unsigned long long>(totalPlacedByVertex_[1]),
++       static_cast<unsigned long long>(totalMissedByVertex_[1]),
++       static_cast<unsigned long long>(totalPlacedByVertex_[2]),
++       static_cast<unsigned long long>(totalMissedByVertex_[2]),
++       static_cast<unsigned long long>(totalPlacedByVertex_[3]),
++       static_cast<unsigned long long>(totalMissedByVertex_[3]));
++  line("E miss reasons: trackOff=%llu noAddr=%llu streamNoLookup=%llu hostPkt=%llu notTrackedMem=%llu neverNoted=%llu "
++       "clearedStore=%llu clearedSpan=%llu wordMismatch=%llu clearedOther=%llu",
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::TrackingOff)]),
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::NoGuestAddress)]),
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::StreamNoLookup)]),
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::HostPacket)]),
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::NotInTrackedMemory)]),
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::NeverNoted)]),
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::ClearedByStore)]),
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::ClearedBySpan)]),
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::WordMismatch)]),
++       static_cast<unsigned long long>(totalReasons_[static_cast<std::size_t>(PlaceMissReason::ClearedOther)]));
++  line("E gpr drops: overwritten=%llu loadedUnplacedWord=%llu cop2Overwrite=%llu",
++       static_cast<unsigned long long>(totalDrops_[0]),
++       static_cast<unsigned long long>(totalDrops_[1]),
++       static_cast<unsigned long long>(totalDrops_[2]));
++  line("E top placed sites: %s", topMapText(globalPlacedSites_, 12).c_str());
++  line("E top miss clearer functions: %s", topMapText(globalClearerFns_, 12).c_str());
++  line("E top miss clearer PCs: %s", topMapText(globalClearerPcs_, 12).c_str());
++  line("E top miss previous placer sites: %s", topMapText(globalPlacerSites_, 12).c_str());
++  line("E top miss previous models: %s", topMapText(globalModels_, 12).c_str());
++  line("E top gpr drop PCs: %s", topMapText(globalDropPcs_, 8).c_str());
++  line("E miss samples logged=%llu skipped=%llu (cap %llu)", static_cast<unsigned long long>(samplesLogged_),
++       static_cast<unsigned long long>(samplesSkipped_), static_cast<unsigned long long>(sampleLimit_));
++  std::fflush(file_);
++  std::fclose(file_);
++  file_ = nullptr;
++}
++
++} // namespace psx::cpu
+diff --git a/runtime/psx/cpu/vertex_place_diag.h b/runtime/psx/cpu/vertex_place_diag.h
+new file mode 100644
+index 0000000..5409711
+--- /dev/null
++++ b/runtime/psx/cpu/vertex_place_diag.h
+@@ -0,0 +1,283 @@
++// vertex_place_diag.h — the vertex-place diagnostic build's counters and log (place-diag patch).
++//
++// This module only observes: it never changes what a draw records or how a vertex is placed. Counters are integer
++// adds per drawn vertex (a polygon or line of a FrameRecord) and per GPR place drop; a plain-text log is written to
++// the user-data folder (<executable name>/vertex_place_diag.log, beside settings.ini) unless PSXPORT_PLACE_DIAG=0.
++//
++// What is counted, and where:
++//  - Gp0RecordTap::placeVertex (polygons) and the line branch of Gp0RecordTap::executeCommand (lines) resolve each
++//    drawn vertex's place and record one of: placed (the place was applied), rejected (a place was found but
++//    applyPlace's fit check kept the whole pixel) or missed, with a PlaceMissReason from VertexPlaces::missInfo.
++//  - VertexPlaces keeps per-word provenance only while a place is cleared/rewritten: the site and model that placed
++//    the word, the store (block PC, function, kind) that overwrote it. None of this runs while a replay's write
++//    rollback is armed, so a GuestRedraw replay leaves both tables as it found them.
++//  - Negative draws (no place) report the function/PC that overwrote the word, the site/model that had placed it, and
++//    the store kind (SW from a GPR without a place, SWC2 without a GTE place, halfword/byte store).
++#pragma once
++
++#include <array>
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <string>
++#include <string_view>
++#include <unordered_map>
++#include <utility>
++
++namespace psx::cpu {
++
++// Why a drawn vertex word had no place at the draw site.
++enum class PlaceMissReason : std::uint8_t {
++  None = 0,
++  Rejected,          // a place was found but applyPlace's fit check kept the whole pixel
++  TrackingOff,       // VertexPlaces::track() was off at the lookup
++  NoGuestAddress,    // GP0 word with no guest source address (MMIO/loadImage stream)
++  StreamNoLookup,    // guest address present, but this path never looked up places (DMA2 block GP0 stream)
++  HostPacket,        // a host packet's vertex word with no host place
++  NotInTrackedMemory,
++  NeverNoted,        // tracked word that was never noted since tracking began (no SWC2/note wrote it)
++  ClearedByStore,    // noted, then a guest store overwrote the word (VertexPlaces::forget)
++  ClearedBySpan,     // noted, then a multi-word/unaligned store overwrote it (forgetSpan)
++  WordMismatch,      // the slot holds a place but for another word (word changed without a store notification)
++  ClearedOther,      // cleared by anything else (rollback keep/restore, table reset)
++  Count
++};
++inline constexpr std::size_t kPlaceMissReasonCount = static_cast<std::size_t>(PlaceMissReason::Count);
++const char *placeMissReasonName(PlaceMissReason reason);
++
++// How the word that sits at a missed slot was last stored without a place.
++enum class PlaceStoreKind : std::uint8_t {
++  Unknown = 0,
++  WordFromGpr,   // SW whose source GPR carried no matching place
++  Swc2NoPlace,   // SWC2 of an SXY entry whose GTE place did not match the word
++  Swc2Other,     // SWC2 of a non-SXY GTE register
++  PartialStore,  // SB/SH byte or halfword store over the word
++  Count
++};
++const char *placeStoreKindName(PlaceStoreKind kind);
++
++// What ended a carried place in a GPR (event count, not tied to a drawn word).
++enum class GprDropKind : std::uint8_t {
++  Overwritten = 0,      // a non-word load or other register write replaced the GPR
++  LoadedUnplacedWord,   // an LW loaded a word with no place into a GPR that carried one
++  Cop2Overwrite,        // MFC2/CFC2 without a place replaced the GPR
++  Count
++};
++const char *gprDropKindName(GprDropKind kind);
++
++struct PlaceMissInfo {
++  PlaceMissReason reason = PlaceMissReason::NeverNoted;
++  std::uint32_t placerSite = 0;       // the site that had noted the word's place (materialized SWC2 function or native entry)
++  std::uint32_t placerModel = 0;      // GtePlace::model of that place (a draw site's render-list/model key)
++  std::uint32_t clearerPc = 0;        // block-entry PC of the store that cleared the place
++  std::uint32_t clearerFunction = 0;  // call target the shadow stack held when it cleared
++  std::uint8_t storeKind = 0;         // PlaceStoreKind of the store that last wrote the unplaced word
++  std::uint32_t notedWord = 0;        // for WordMismatch: the word the slot's place was noted for
++};
++
++// A tiny open list of (key, count) pairs, fixed capacity: past it, counts add to `overflow`.
++template <std::size_t N> struct PlaceTopList {
++  struct Entry {
++    std::uint32_t key = 0;
++    std::uint64_t count = 0;
++  };
++  std::array<Entry, N> entries{};
++  std::uint64_t overflow = 0;
++
++  void clear() {
++    entries.fill({});
++    overflow = 0;
++  }
++  void add(std::uint32_t key, std::uint64_t n = 1) {
++    for (Entry &entry : entries) {
++      if (entry.count != 0 && entry.key == key) {
++        entry.count += n;
++        return;
++      }
++    }
++    for (Entry &entry : entries) {
++      if (entry.count == 0) {
++        entry.key = key;
++        entry.count = n;
++        return;
++      }
++    }
++    overflow += n;
++  }
++  // The `k` largest, sorted by count descending; returns how many.
++  std::size_t top(std::size_t k, Entry *out) const {
++    std::array<Entry, N> sorted = entries;
++    for (std::size_t i = 0; i < N; ++i) {
++      for (std::size_t j = i + 1; j < N; ++j) {
++        if (sorted[j].count > sorted[i].count) {
++          std::swap(sorted[i], sorted[j]);
++        }
++      }
++    }
++    std::size_t written = 0;
++    for (std::size_t i = 0; i < N && written < k; ++i) {
++      if (sorted[i].count == 0) {
++        break;
++      }
++      out[written++] = sorted[i];
++    }
++    return written;
++  }
++};
++
++// One sealed FrameRecord's counters, filled by Gp0RecordTap and reset at each seal.
++struct PlaceFrameDiag {
++  std::uint64_t prims = 0;     // polygons + line segments recorded
++  std::uint64_t verts = 0;     // polygon vertices + line ends (sprites, fills, copies, uploads not counted)
++  std::uint64_t placed = 0;    // place found and applied
++  std::uint64_t rejected = 0;  // place found, applyPlace kept the whole pixel
++  std::uint64_t missed = 0;    // no place at the draw site
++  std::uint64_t hostPlaced = 0; // subset of placed from host packets (HostPackets' own places)
++  std::uint64_t lineVerts = 0;
++  std::uint64_t linePlaced = 0;
++  std::array<std::uint64_t, kPlaceMissReasonCount> reasons{};
++  std::array<std::uint64_t, 4> placedByVertex{};
++  std::array<std::uint64_t, 4> missedByVertex{};
++  PlaceTopList<24> placedSites;
++  PlaceTopList<24> missClearerFns;
++  PlaceTopList<24> missClearerPcs;
++  PlaceTopList<24> missPlacerSites;
++  PlaceTopList<24> missModels;
++
++  void reset() {
++    prims = verts = placed = rejected = missed = hostPlaced = lineVerts = linePlaced = 0;
++    reasons.fill(0);
++    placedByVertex.fill(0);
++    missedByVertex.fill(0);
++    placedSites.clear();
++    missClearerFns.clear();
++    missClearerPcs.clear();
++    missPlacerSites.clear();
++    missModels.clear();
++  }
++};
++
++// The diagnostic log. One per process; written as the run goes (flushed per summary line).
++class VertexPlaceDiag {
++public:
++  static VertexPlaceDiag &instance();
++
++  [[nodiscard]] bool enabled() const {
++    return enabled_;
++  }
++  [[nodiscard]] const std::string &path() const {
++    return path_;
++  }
++
++  // Called at each present build: opens the log on the first call, records the settings when any changes.
++  void notePresentConfig(std::string_view buildIdentity,
++                         bool tracking,
++                         bool depth,
++                         bool smooth,
++                         int smoothCrease,
++                         int fps60,
++                         int scale);
++  // The logic frame / display field of the record about to seal (FramePresenter::commit).
++  void noteSealContext(std::uint32_t logicFrame, std::uint32_t displayField);
++  // A FrameRecord was sealed (Gp0RecordTap::seal): log its summary, merge into the aggregates.
++  void recordSealed(std::uint64_t sequence, const PlaceFrameDiag &frame, bool tracking);
++  // A present was built (RenderState::presentRecord).
++  void notePresent(int presentFrame, std::uint64_t shownSequence, bool composed, float moment);
++  // An in-between was assembled from a replayed draw section.
++  void noteReplay(std::uint64_t shownSequence, int k, int fields, std::uint64_t verts, std::uint64_t placed);
++  // A drawn vertex missed: log the first few samples of each (reason, site, clearer) shape.
++  void missSample(std::uint64_t sequence,
++                  std::uint8_t command,
++                  int vertex,
++                  const PlaceMissInfo &info,
++                  std::uint32_t address,
++                  std::uint32_t word,
++                  std::uint32_t packetNode,
++                  std::uint32_t sourceAddress);
++  void trackingChanged(bool on);
++  void gprDrop(GprDropKind kind, std::uint32_t reg, std::uint32_t pc, std::uint32_t fn);
++  // Writes the end summary and closes the log; called by the destructor, safe to call twice.
++  void finish();
++
++  ~VertexPlaceDiag() {
++    finish();
++  }
++
++private:
++  VertexPlaceDiag() = default;
++  void openLocked(std::string_view buildIdentity);
++  void line(const char *format, ...);
++  void logSettings();
++
++  bool enabled_ = false;
++  bool configured_ = false;
++  bool opened_ = false;
++  bool headerWritten_ = false;
++  std::FILE *file_ = nullptr;
++  std::string path_;
++  std::string buildIdentity_ = "UNKNOWN";
++  double startedMs_ = 0.0;
++
++  // Last settings reported (logged when they change).
++  bool hasSettings_ = false;
++  bool tracking_ = false;
++  bool depth_ = false;
++  bool smooth_ = false;
++  int smoothCrease_ = 0;
++  int fps60_ = 0;
++  int scale_ = 0;
++
++  std::uint32_t logicFrame_ = 0;
++  std::uint32_t displayField_ = 0;
++
++  // Totals over the run.
++  std::uint64_t records_ = 0;
++  std::uint64_t framesWithVerts_ = 0;
++  std::uint64_t presents_ = 0;
++  std::uint64_t replayedInBetweens_ = 0;
++  std::uint64_t totalVerts_ = 0;
++  std::uint64_t totalPlaced_ = 0;
++  std::uint64_t totalRejected_ = 0;
++  std::uint64_t totalMissed_ = 0;
++  std::uint64_t totalDrops_[static_cast<std::size_t>(GprDropKind::Count)] = {};
++  std::array<std::uint64_t, kPlaceMissReasonCount> totalReasons_{};
++  std::array<std::uint64_t, 4> totalPlacedByVertex_{};
++  std::array<std::uint64_t, 4> totalMissedByVertex_{};
++
++  // Window aggregates since the last block line (every summaryEvery_ logged frames).
++  std::uint64_t windowFrames_ = 0;
++  std::uint64_t windowFirstSeq_ = 0;
++  std::uint64_t windowLastSeq_ = 0;
++  std::uint64_t windowVerts_ = 0;
++  std::uint64_t windowPlaced_ = 0;
++  std::uint64_t windowRejected_ = 0;
++  std::uint64_t windowMissed_ = 0;
++  std::uint64_t windowDrops_ = 0;
++  std::unordered_map<std::uint32_t, std::uint64_t> globalPlacedSites_;
++  std::unordered_map<std::uint32_t, std::uint64_t> globalClearerFns_;
++  std::unordered_map<std::uint32_t, std::uint64_t> globalClearerPcs_;
++  std::unordered_map<std::uint32_t, std::uint64_t> globalPlacerSites_;
++  std::unordered_map<std::uint32_t, std::uint64_t> globalModels_;
++  std::unordered_map<std::uint32_t, std::uint64_t> globalDropPcs_;
++
++  // GPR drops since the last sealed record.
++  std::uint64_t pendingDrops_[static_cast<std::size_t>(GprDropKind::Count)] = {};
++
++  struct RecordSummary {
++    std::uint64_t seq = 0;
++    std::uint64_t verts = 0;
++    std::uint64_t placed = 0;
++    std::uint64_t rejected = 0;
++    std::uint64_t missed = 0;
++  };
++  std::array<RecordSummary, 8> recent_{};
++  std::size_t recentNext_ = 0;
++
++  std::uint64_t samplesLogged_ = 0;
++  std::uint64_t samplesSkipped_ = 0;
++  std::uint64_t sampleLimit_ = 200;
++  std::uint64_t summaryEvery_ = 60;
++  std::unordered_map<std::uint64_t, std::uint64_t> sampleShapes_;
++};
++
++} // namespace psx::cpu
+diff --git a/runtime/psx/cpu/vertex_places.cpp b/runtime/psx/cpu/vertex_places.cpp
+index 7856ebe..c70a329 100644
+--- a/runtime/psx/cpu/vertex_places.cpp
++++ b/runtime/psx/cpu/vertex_places.cpp
+@@ -17,7 +17,15 @@ void VertexPlaces::track(bool on) {
+     std::vector<std::uint64_t>().swap(translated_);
+     translations_.reset();
+     std::vector<std::uint32_t>().swap(keptRun_);
++    // Place-diag provenance goes with the table it describes.
++    std::vector<std::uint8_t>().swap(diagFate_);
++    std::vector<std::uint8_t>().swap(diagStoreKind_);
++    std::vector<std::uint32_t>().swap(diagPlacerSite_);
++    std::vector<std::uint32_t>().swap(diagPlacerModel_);
++    std::vector<std::uint32_t>().swap(diagClearerPc_);
++    std::vector<std::uint32_t>().swap(diagClearerFn_);
+   }
++  VertexPlaceDiag::instance().trackingChanged(on);
+ }
+ 
+ void VertexPlaces::note(std::uint32_t address, std::uint32_t word, const NotedPlace &noted) {
+@@ -33,6 +41,14 @@ void VertexPlaces::note(std::uint32_t address, std::uint32_t word, const NotedPl
+     keep(stored_[at]);
+   }
+   stored_[at] = {.word = word, .placed = {.place = noted.place, .site = noted.site}};
++  if (!rollback_.armed() && !diagFate_.empty()) {
++    diagFate_[at] = 0;
++    diagStoreKind_[at] = 0;
++    diagPlacerSite_[at] = noted.site;
++    diagPlacerModel_[at] = noted.place.model;
++    diagClearerPc_[at] = 0;
++    diagClearerFn_[at] = 0;
++  }
+   if (noted.translation.carried != 0 || translated(at)) {
+     noteTranslation(at, noted.translation);
+   }
+@@ -63,6 +79,14 @@ void VertexPlaces::allocate() {
+     placedWords_ = placed_.data();
+     keptRun_.resize(placed_.size());
+     stored_.resize(kSlots);
++    if (VertexPlaceDiag::instance().enabled()) {
++      diagFate_.assign(kSlots, 0);
++      diagStoreKind_.assign(kSlots, 0);
++      diagPlacerSite_.assign(kSlots, 0);
++      diagPlacerModel_.assign(kSlots, 0);
++      diagClearerPc_.assign(kSlots, 0);
++      diagClearerFn_.assign(kSlots, 0);
++    }
+   }
+ }
+ 
+@@ -98,13 +122,19 @@ void VertexPlaces::keepCarried() {
+   }
+ }
+ 
+-void VertexPlaces::unplace(std::uint32_t at) {
++void VertexPlaces::unplace(std::uint32_t at, PlaceMissReason reason, std::uint32_t pc, std::uint32_t fn) {
+   keep(stored_[at]);
+   keepBits(at / 64u);
++  if (!rollback_.armed() && !diagFate_.empty()) {
++    diagFate_[at] = static_cast<std::uint8_t>(reason);
++    diagClearerPc_[at] = pc;
++    diagClearerFn_[at] = fn;
++    diagStoreKind_[at] = 0;
++  }
+   placed_[at / 64u] &= ~(std::uint64_t{1} << (at % 64u));
+ }
+ 
+-void VertexPlaces::forgetSpan(std::uint32_t address, std::uint32_t bytes) {
++void VertexPlaces::forgetSpan(std::uint32_t address, std::uint32_t bytes, std::uint32_t pc, std::uint32_t fn) {
+   const std::uint32_t first = slot(address);
+   const std::uint32_t last = slot(address + bytes - 1u);
+   if (first != kNoSlot && last != kNoSlot && last >= first &&
+@@ -120,6 +150,15 @@ void VertexPlaces::forgetSpan(std::uint32_t address, std::uint32_t bytes) {
+             keep(stored_[index * 64u + static_cast<std::uint32_t>(std::countr_zero(bits))]);
+           }
+         }
++        if (!rollback_.armed() && !diagFate_.empty()) {
++          for (std::uint64_t bits = cleared; bits != 0; bits &= bits - 1u) {
++            const std::uint32_t at = index * 64u + static_cast<std::uint32_t>(std::countr_zero(bits));
++            diagFate_[at] = static_cast<std::uint8_t>(PlaceMissReason::ClearedBySpan);
++            diagClearerPc_[at] = pc;
++            diagClearerFn_[at] = fn;
++            diagStoreKind_[at] = 0;
++          }
++        }
+         keepBits(index);
+         placed_[index] &= ~cleared;
+       }
+@@ -128,13 +167,20 @@ void VertexPlaces::forgetSpan(std::uint32_t address, std::uint32_t bytes) {
+   }
+   for (std::uint32_t word = address & ~3u; word < address + bytes; word += 4u) {
+     if (const std::uint32_t at = slot(word); at != kNoSlot && placed(at)) {
+-      unplace(at);
++      unplace(at, PlaceMissReason::ClearedBySpan, pc, fn);
+     }
+   }
+ }
+ 
+-void VertexPlaces::loadedPlaced(std::uint32_t reg, const std::optional<NotedPlace> &noted, std::uint32_t word) {
++void VertexPlaces::loadedPlaced(std::uint32_t reg,
++                                const std::optional<NotedPlace> &noted,
++                                std::uint32_t word,
++                                std::uint32_t pc,
++                                std::uint32_t fn) {
+   if (!noted) {
++    if (carries(reg)) {
++      VertexPlaceDiag::instance().gprDrop(GprDropKind::LoadedUnplacedWord, reg, pc, fn);
++    }
+     drop(reg);
+     return;
+   }
+@@ -142,6 +188,57 @@ void VertexPlaces::loadedPlaced(std::uint32_t reg, const std::optional<NotedPlac
+   loadedMask_ |= 1u << reg;
+ }
+ 
++void VertexPlaces::diagTagStore(std::uint32_t address, PlaceStoreKind kind) {
++  if (rollback_.armed() || diagStoreKind_.empty() || placed_.empty()) {
++    return;
++  }
++  const std::uint32_t at = slot(address);
++  if (at == kNoSlot) {
++    return;
++  }
++  if (!placed(at)) {
++    diagStoreKind_[at] = static_cast<std::uint8_t>(kind);
++  }
++}
++
++PlaceMissInfo VertexPlaces::missInfo(std::uint32_t address, std::uint32_t word) const {
++  PlaceMissInfo info;
++  if (!tracking_) {
++    info.reason = PlaceMissReason::TrackingOff;
++    return info;
++  }
++  const std::uint32_t at = slot(address);
++  if (at == kNoSlot) {
++    info.reason = PlaceMissReason::NotInTrackedMemory;
++    return info;
++  }
++  if (placed_.empty() || diagFate_.empty()) {
++    info.reason = PlaceMissReason::NeverNoted;
++    return info;
++  }
++  if (placed(at)) {
++    // find() would have matched a placed slot holding `word`; so the slot now holds another word.
++    info.reason = PlaceMissReason::WordMismatch;
++    info.notedWord = stored_[at].word;
++    info.placerSite = diagPlacerSite_[at];
++    info.placerModel = diagPlacerModel_[at];
++    return info;
++  }
++  const std::uint8_t fate = diagFate_[at];
++  if (fate == 0) {
++    info.reason = PlaceMissReason::NeverNoted;
++    info.storeKind = diagStoreKind_[at];
++    return info;
++  }
++  info.reason = static_cast<PlaceMissReason>(fate);
++  info.placerSite = diagPlacerSite_[at];
++  info.placerModel = diagPlacerModel_[at];
++  info.clearerPc = diagClearerPc_[at];
++  info.clearerFunction = diagClearerFn_[at];
++  info.storeKind = diagStoreKind_[at];
++  return info;
++}
++
+ void VertexPlaces::sortFaces(const FaceSort &sort) {
+   if (std::ranges::find(faceSorts_, sort.function, &FaceSort::function) != faceSorts_.end()) {
+     return;
+diff --git a/runtime/psx/cpu/vertex_places.h b/runtime/psx/cpu/vertex_places.h
+index ffd5bff..c30c0d7 100644
+--- a/runtime/psx/cpu/vertex_places.h
++++ b/runtime/psx/cpu/vertex_places.h
+@@ -7,6 +7,7 @@
+ #include "gte_state.h"
+ #include "guest_memory_map.h"
+ #include "r3000.h"
++#include "vertex_place_diag.h"
+ #include "write_rollback.h"
+ 
+ #include <algorithm>
+@@ -93,17 +94,21 @@ public:
+   static constexpr std::uint32_t kScratchpadSlot = kMainRamBytes / 4u;
+   // `word`, a vertex at `noted`, was stored at `address`.
+   void note(std::uint32_t address, std::uint32_t word, const NotedPlace &noted);
+-  // A store of `bytes` at `address` ends the place of every word it touches.
+-  void forget(std::uint32_t address, std::uint32_t bytes) {
++  // A store of `bytes` at `address` ends the place of every word it touches. `pc`/`fn` (the store's block PC and
++  // call target) are kept for the place-diag log only.
++  void forget(std::uint32_t address,
++              std::uint32_t bytes,
++              std::uint32_t pc = 0,
++              std::uint32_t fn = 0) {
+     if (placed_.empty()) {
+       return;
+     }
+     if ((address & 3u) + bytes > 4u) {
+-      forgetSpan(address, bytes);
++      forgetSpan(address, bytes, pc, fn);
+       return;
+     }
+     if (const std::uint32_t at = slot(address); at != kNoSlot && placed(at)) {
+-      unplace(at);
++      unplace(at, PlaceMissReason::ClearedByStore, pc, fn);
+     }
+   }
+   // The innermost armed run keeps the places of the words in `bytes` at `address` as it leaves them.
+@@ -134,17 +139,25 @@ public:
+   }
+ 
+   // GPR `reg` was loaded with `word` from `address`.
+-  void loaded(std::uint32_t reg, std::uint32_t address, std::uint32_t word) {
++  void loaded(std::uint32_t reg,
++              std::uint32_t address,
++              std::uint32_t word,
++              std::uint32_t pc = 0,
++              std::uint32_t fn = 0) {
+     if (reg == kZero || (!carries(reg) && !placedAt(address))) {
+       return;
+     }
+-    loadedPlaced(reg, at(address, word), word);
++    loadedPlaced(reg, at(address, word), word, pc, fn);
+   }
+   // GPR `reg` now holds `word`, a vertex at `noted` (an MFC2 of an SXY entry).
+   void carry(std::uint32_t reg, std::uint32_t word, const NotedPlace &noted);
+   // GPR `reg` was loaded by anything but a whole-word load or a placed MFC2.
+-  void overwrote(std::uint32_t reg) {
++  void overwrote(std::uint32_t reg,
++                 std::uint32_t pc = 0,
++                 std::uint32_t fn = 0,
++                 GprDropKind kind = GprDropKind::Overwritten) {
+     if (carries(reg)) {
++      VertexPlaceDiag::instance().gprDrop(kind, reg, pc, fn);
+       drop(reg);
+     }
+   }
+@@ -159,6 +172,29 @@ public:
+   void stored(std::uint32_t reg, std::uint32_t address, std::uint32_t word) {
+     if (carries(reg) && carried_[reg].word == word) {
+       note(address, word, faced(reg) ? inFace(carried_[reg].noted) : carried_[reg].noted);
++      return;
++    }
++    // Place-diag: a word store whose source GPR held no matching place leaves the word unplaced.
++    if (tracking_) {
++      diagTagStore(address, PlaceStoreKind::WordFromGpr);
++    }
++  }
++
++  // Place-diag: what the draw site can say about a word that has no place at `address`.
++  [[nodiscard]] PlaceMissInfo missInfo(std::uint32_t address, std::uint32_t word) const;
++  // Place-diag: an SWC2 stored a word without a GTE place (SXY entry or another GTE register).
++  void diagSwc2Unplaced(std::uint32_t address, bool sxyEntry) {
++    if (tracking_) {
++      diagTagStore(address, sxyEntry ? PlaceStoreKind::Swc2NoPlace : PlaceStoreKind::Swc2Other);
++    }
++  }
++  // Place-diag: a byte/halfword store wrote over the word's slots.
++  void diagPartialStore(std::uint32_t address, std::uint32_t bytes) {
++    if (!tracking_ || diagStoreKind_.empty() || rollback_.armed()) {
++      return;
++    }
++    for (std::uint32_t word = address & ~3u; word < address + bytes; word += 4u) {
++      diagTagStore(word, PlaceStoreKind::PartialStore);
+     }
+   }
+ 
+@@ -207,10 +243,16 @@ private:
+   }
+   // The table, allocated once tracking needs it.
+   void allocate();
+-  void unplace(std::uint32_t at);
+-  void forgetSpan(std::uint32_t address, std::uint32_t bytes);
++  void unplace(std::uint32_t at, PlaceMissReason reason, std::uint32_t pc, std::uint32_t fn);
++  void forgetSpan(std::uint32_t address, std::uint32_t bytes, std::uint32_t pc, std::uint32_t fn);
++  // Place-diag: tag the unplaced slot at `address` with how it was last stored without a place.
++  void diagTagStore(std::uint32_t address, PlaceStoreKind kind);
+   // GPR `reg` was loaded with `word`, placed at `noted` or not at all.
+-  void loadedPlaced(std::uint32_t reg, const std::optional<NotedPlace> &noted, std::uint32_t word);
++  void loadedPlaced(std::uint32_t reg,
++                    const std::optional<NotedPlace> &noted,
++                    std::uint32_t word,
++                    std::uint32_t pc,
++                    std::uint32_t fn);
+   // Whether GPR `reg` holds a vertex its sorted drawer loaded back, so its store belongs to the open face.
+   [[nodiscard]] bool faced(std::uint32_t reg) const {
+     return ((loadedMask_ >> reg) & 1u) != 0 && face_.function != 0 && carried_[reg].noted.site == face_.function;
+@@ -245,6 +287,14 @@ private:
+   std::vector<std::uint64_t> translated_;
+   std::unique_ptr<GteTranslationDepth[]> translations_;
+   std::vector<std::uint32_t> keptRun_; // per placed_ word, the rollback run that last kept it
++  // Place-diag provenance per slot (allocated with placed_ when the diagnostic is on; untouched while rollback is
++  // armed, so a GuestRedraw replay leaves both tables as it found them).
++  std::vector<std::uint8_t> diagFate_;       // 0 never noted, else PlaceMissReason that ended the last place
++  std::vector<std::uint8_t> diagStoreKind_;  // PlaceStoreKind of the store that last left the slot unplaced
++  std::vector<std::uint32_t> diagPlacerSite_;  // site that noted the slot's last place
++  std::vector<std::uint32_t> diagPlacerModel_; // GtePlace::model of that place
++  std::vector<std::uint32_t> diagClearerPc_;   // block PC of the store that cleared the slot
++  std::vector<std::uint32_t> diagClearerFn_;   // call target of that store
+   std::uint32_t carriedMask_ = 0;      // the GPRs carrying a place
+   std::uint32_t loadedMask_ = 0;       // those whose place a whole-word load gave
+   std::array<Carried, kGprCount> carried_{};
+diff --git a/runtime/psx/frame/frame_presenter.cpp b/runtime/psx/frame/frame_presenter.cpp
+index a46f4e2..23f7b3d 100644
+--- a/runtime/psx/frame/frame_presenter.cpp
++++ b/runtime/psx/frame/frame_presenter.cpp
+@@ -1,4 +1,5 @@
+ #include "frame_presenter.h"
++#include "vertex_place_diag.h"
+ #include "record_raster_setup.h"
+ 
+ #include "core.h"
+@@ -75,6 +76,9 @@ void FramePresenter::commit(Core *core, int guestFields) {
+   core->game->display.finishShow();
+   core->game->render().catchUp(*current_);
+   present::FrameRecord &slot = freeSlot();
++  // Place-diag: the logic frame and display field this record's seal belongs to.
++  cpu::VertexPlaceDiag::instance().noteSealContext(core->game->timing.logicFrame,
++                                                   static_cast<std::uint32_t>(core->game->timing.displayField()));
+   core->gpuDevice().sealRecord(slot);
+   slot.setWindows(present::frameWindows(*core));
+   present::classifyCropLayers(*core, slot.entries());
+diff --git a/runtime/psx/gpu/gp0_draw_state.cpp b/runtime/psx/gpu/gp0_draw_state.cpp
+index c2221d4..d2bb1f3 100644
+--- a/runtime/psx/gpu/gp0_draw_state.cpp
++++ b/runtime/psx/gpu/gp0_draw_state.cpp
+@@ -32,7 +32,8 @@ bool decodePacket(const CapturedPacket &packet,
+                   std::span<const std::uint32_t> words,
+                   std::span<const gte::WordPlace> places,
+                   Gp0DrawState &state,
+-                  std::vector<present::RecordEntry> &into) {
++                  std::vector<present::RecordEntry> &into,
++                  PacketPlaceCounts *counts) {
+   std::size_t at = 0;
+   while (at < words.size()) {
+     if (const std::optional<present::RecordEntry> entry = HostEntryWords::decode(words.subspan(at), state.state())) {
+@@ -74,6 +75,15 @@ bool decodePacket(const CapturedPacket &packet,
+       primitive->site = packet.site;
+       primitive->marginsOnly = packet.marginsOnly;
+       into.emplace_back(*primitive);
++      if (counts != nullptr) {
++        // Place-diag: count this packet's polygon vertices / line ends and how many carried a place.
++        forEachVertexWord(head, [&](std::size_t word) {
++          ++counts->verts;
++          if (word < restPlaces.size() && restPlaces[word]) {
++            ++counts->placed;
++          }
++        });
++      }
+     } else if (head.opcode() == Gp0Opcode::FillRect) {
+       into.emplace_back(decodeFill(command));
+     } else if (head.isVramCopy()) {
+@@ -261,12 +271,13 @@ bool decodePackets(std::span<const std::uint32_t> words,
+                    std::span<const gte::WordPlace> places,
+                    std::span<const CapturedPacket> packets,
+                    const present::RecordDrawState &start,
+-                   std::vector<present::RecordEntry> &into) {
++                   std::vector<present::RecordEntry> &into,
++                   PacketPlaceCounts *counts) {
+   Gp0DrawState state(start);
+   for (const CapturedPacket &packet : packets) {
+     const std::span<const gte::WordPlace> packetPlaces =
+         places.empty() ? places : places.subspan(packet.offset, packet.count);
+-    if (!decodePacket(packet, words.subspan(packet.offset, packet.count), packetPlaces, state, into)) {
++    if (!decodePacket(packet, words.subspan(packet.offset, packet.count), packetPlaces, state, into, counts)) {
+       return false;
+     }
+   }
+diff --git a/runtime/psx/gpu/gp0_draw_state.h b/runtime/psx/gpu/gp0_draw_state.h
+index fec149b..204a333 100644
+--- a/runtime/psx/gpu/gp0_draw_state.h
++++ b/runtime/psx/gpu/gp0_draw_state.h
+@@ -89,10 +89,16 @@ struct CapturedPacket {
+ // unresolved
+ // (`clutWord` only). `places`, one per word or empty, gives each vertex the place stored with its word. A poly-line
+ // ends its packet. False, having decoded the commands before it, at any other command or one its packet ends inside.
++// Place-diag: the polygon vertices and line ends of the replayed packets, and how many had a place.
++struct PacketPlaceCounts {
++  std::uint64_t verts = 0;
++  std::uint64_t placed = 0;
++};
+ bool decodePackets(std::span<const std::uint32_t> words,
+                    std::span<const gte::WordPlace> places,
+                    std::span<const CapturedPacket> packets,
+                    const present::RecordDrawState &start,
+-                   std::vector<present::RecordEntry> &into);
++                   std::vector<present::RecordEntry> &into,
++                   PacketPlaceCounts *counts = nullptr);
+ 
+ } // namespace psx::gpu
+diff --git a/runtime/psx/gpu/gp0_record_tap.cpp b/runtime/psx/gpu/gp0_record_tap.cpp
+index 28ad52b..6741410 100644
+--- a/runtime/psx/gpu/gp0_record_tap.cpp
++++ b/runtime/psx/gpu/gp0_record_tap.cpp
+@@ -47,6 +47,8 @@ void Gp0RecordTap::resetFraming() {
+   uploadRemaining_ = 0;
+   uploadDone_ = 0;
+   uploadPixels_.clear();
++  lookupPlaces_ = nullptr;
++  packetHost_ = false;
+ }
+ 
+ void Gp0RecordTap::flushUpload() {
+@@ -128,6 +130,8 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin) {
+     packetOwner_ = origin.owner;
+     packetCommand_ = static_cast<std::uint8_t>(word >> 24);
+     packetMarginsOnly_ = origin.marginsOnly;
++    packetHost_ = false;
++    lookupPlaces_ = nullptr;
+     need_ = firstDispatchWords(word);
+   }
+   notePlace(origin);
+@@ -137,16 +141,22 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin) {
+   }
+ }
+ 
+-void Gp0RecordTap::takeCommand(std::span<const std::uint32_t> command, std::span<const WordSource> sources) {
++void Gp0RecordTap::takeCommand(std::span<const std::uint32_t> command,
++                               std::span<const WordSource> sources,
++                               std::span<const cpu::PlaceMissInfo> misses) {
+   words_.assign(command.begin(), command.end());
+   for (std::size_t i = 0; i < sources.size(); ++i) {
+     places_[i] = sources[i].place != nullptr ? gte::WordPlace(*sources[i].place) : std::nullopt;
+     placingSites_[i] = sources[i].site;
++    missInfo_[i] = i < misses.size() ? misses[i] : cpu::PlaceMissInfo{};
+   }
+ }
+ 
+ std::size_t Gp0RecordTap::onPacket(const Gp0Packet &packet) {
+   const std::span<const std::uint32_t> words = packet.words;
++  packetHost_ = !packet.hostPlaces.empty();
++  lookupPlaces_ = packet.places;
++  frameTracked_ = packet.places != nullptr && packet.places->tracking();
+   std::size_t at = 0;
+   while (at < words.size() && mode_ == Mode::Command && words_.empty() && HostEntryWords::length(words[at]) == 0) {
+     const Gp0Command command(words[at]);
+@@ -168,23 +178,29 @@ std::size_t Gp0RecordTap::onPacket(const Gp0Packet &packet) {
+     // Each word's place, looked up once for the whole command: a host packet's every word keeps its own, a guest
+     // packet's only the words that may keep one (forEachPlacedWord).
+     std::array<WordSource, std::tuple_size_v<decltype(places_)>> sources{};
++    std::array<cpu::PlaceMissInfo, std::tuple_size_v<decltype(places_)>> sourceMisses{};
+     if (!packet.hostPlaces.empty()) {
+       for (std::size_t i = 0; i < count; ++i) {
+         if (const gte::WordPlace &place = packet.hostPlaces[at + i]) {
+           sources[i] = {.place = &*place, .site = packet.site};
++        } else {
++          sourceMisses[i] = {.reason = cpu::PlaceMissReason::HostPacket};
+         }
+       }
+     } else if (packet.places != nullptr) {
+       forEachPlacedWord(commandWords, [&](std::size_t i) {
+         if (const cpu::PlacedWord *noted = packet.places->find(packet.address(at + i), commandWords[i])) {
+           sources[i] = {.place = &noted->place, .site = noted->site};
++        } else {
++          sourceMisses[i] = packet.places->missInfo(packet.address(at + i), commandWords[i]);
+         }
+       });
+     }
+-    takeCommand(commandWords.first(first), std::span(sources).first(first));
++    takeCommand(commandWords.first(first), std::span(sources).first(first), std::span(sourceMisses).first(first));
+     executeCommand();
+     if (mode_ == Mode::QuadTail) {
+-      takeCommand(commandWords.subspan(first), std::span(sources).subspan(first, count - first));
++      takeCommand(commandWords.subspan(first), std::span(sources).subspan(first, count - first),
++                  std::span(sourceMisses).subspan(first, count - first));
+       finishQuad();
+     }
+     at += count;
+@@ -324,6 +340,9 @@ void Gp0RecordTap::seal(present::FrameRecord &into) {
+     // The pixels so far land in this record; the rest of the upload in the next.
+     flushUpload();
+   }
++  // Place-diag: the record is complete; log its 3D vertex accounting and start the next.
++  cpu::VertexPlaceDiag::instance().recordSealed(record_.sequence(), frameDiag_, frameTracked_);
++  frameDiag_.reset();
+   std::swap(into, record_);
+   mirror_.sealed();
+   weld_.weld(into);
+@@ -351,6 +370,16 @@ void Gp0RecordTap::notePlace(const Gp0Origin &origin) {
+   if (words_.size() < places_.size()) {
+     places_[words_.size()] = origin.place ? gte::WordPlace(origin.place->place) : std::nullopt;
+     placingSites_[words_.size()] = origin.place ? origin.place->site : 0u;
++    if (origin.place) {
++      missInfo_[words_.size()] = {};
++    } else if (origin.placeMiss) {
++      missInfo_[words_.size()] = *origin.placeMiss;
++    } else if (!origin.placeLookedUp) {
++      missInfo_[words_.size()] = {.reason = origin.sourceAddress != 0 ? cpu::PlaceMissReason::StreamNoLookup
++                                                                     : cpu::PlaceMissReason::NoGuestAddress};
++    } else {
++      missInfo_[words_.size()] = {.reason = cpu::PlaceMissReason::NeverNoted};
++    }
+   }
+ }
+ 
+@@ -375,10 +404,11 @@ std::uint32_t Gp0RecordTap::placingSite() const {
+ void Gp0RecordTap::placeVertex(present::DrawPrimitive &primitive,
+                                int v,
+                                present::RecordVertex vertex,
+-                               std::size_t position) const {
++                               std::size_t position) {
+   const gte::WordPlace noted = position < places_.size() ? places_[position] : std::nullopt;
++  bool applied = false;
+   if (noted) {
+-    applyPlace(vertex, *noted);
++    applied = applyPlace(vertex, *noted);
+   }
+   const std::uint32_t site = noted ? placingSites_[position] : 0u;
+   if (v == 0) {
+@@ -387,6 +417,97 @@ void Gp0RecordTap::placeVertex(present::DrawPrimitive &primitive,
+     primitive.site = 0;
+   }
+   primitive.vertices[static_cast<std::size_t>(v)] = vertex;
++  diagPolygonVertex(v, position, noted.has_value(), applied);
++}
++
++// Place-diag: the miss reason of words_[position] (missInfo_ from notePlace or onPacket).
++cpu::PlaceMissInfo Gp0RecordTap::missFor(std::size_t position) const {
++  if (position < missInfo_.size()) {
++    const cpu::PlaceMissInfo &recorded = missInfo_[position];
++    if (recorded.reason != cpu::PlaceMissReason::None) {
++      return recorded;
++    }
++  }
++  if (packetHost_) {
++    return {.reason = cpu::PlaceMissReason::HostPacket};
++  }
++  if (packetSource_ == 0) {
++    return {.reason = cpu::PlaceMissReason::NoGuestAddress};
++  }
++  if (lookupPlaces_ == nullptr) {
++    return {.reason = cpu::PlaceMissReason::StreamNoLookup};
++  }
++  const std::uint32_t address = packetSource_ + 4u * static_cast<std::uint32_t>(position);
++  const std::uint32_t word = position < words_.size() ? words_[position] : 0u;
++  return lookupPlaces_->missInfo(address, word);
++}
++
++void Gp0RecordTap::diagCountMiss(int vertexSlot, std::size_t position) {
++  cpu::PlaceMissInfo info = missFor(position);
++  if (info.reason == cpu::PlaceMissReason::None) {
++    info.reason = cpu::PlaceMissReason::NeverNoted;
++  }
++  ++frameDiag_.missed;
++  if (info.reason < cpu::PlaceMissReason::Count) {
++    ++frameDiag_.reasons[static_cast<std::size_t>(info.reason)];
++  }
++  if (vertexSlot >= 0 && vertexSlot < 4) {
++    ++frameDiag_.missedByVertex[static_cast<std::size_t>(vertexSlot)];
++  }
++  if (info.clearerFunction != 0) {
++    frameDiag_.missClearerFns.add(info.clearerFunction);
++  }
++  if (info.clearerPc != 0) {
++    frameDiag_.missClearerPcs.add(info.clearerPc);
++  }
++  if (info.placerSite != 0) {
++    frameDiag_.missPlacerSites.add(info.placerSite);
++  }
++  if (info.placerModel != 0) {
++    frameDiag_.missModels.add(info.placerModel);
++  }
++  const std::uint32_t address = packetSource_ != 0 ? packetSource_ + 4u * static_cast<std::uint32_t>(position) : 0u;
++  const std::uint32_t word = position < words_.size() ? words_[position] : 0u;
++  cpu::VertexPlaceDiag::instance().missSample(record_.sequence(), packetCommand_, vertexSlot, info, address, word,
++                                              packetNode_, address);
++}
++
++void Gp0RecordTap::diagPolygonVertex(int v, std::size_t position, bool noted, bool applied) {
++  ++frameDiag_.verts;
++  if (noted) {
++    if (applied) {
++      ++frameDiag_.placed;
++      if (packetHost_) {
++        ++frameDiag_.hostPlaced;
++      }
++      if (v >= 0 && v < 4) {
++        ++frameDiag_.placedByVertex[static_cast<std::size_t>(v)];
++      }
++      frameDiag_.placedSites.add(position < placingSites_.size() ? placingSites_[position] : 0u);
++    } else {
++      ++frameDiag_.rejected;
++      ++frameDiag_.reasons[static_cast<std::size_t>(cpu::PlaceMissReason::Rejected)];
++    }
++    return;
++  }
++  (void)position;
++  diagCountMiss(v, position);
++}
++
++void Gp0RecordTap::diagLineVertex(int end, std::size_t position) {
++  if (position >= places_.size()) {
++    return;
++  }
++  ++frameDiag_.verts;
++  ++frameDiag_.lineVerts;
++  if (places_[position]) {
++    ++frameDiag_.placed;
++    ++frameDiag_.linePlaced;
++    frameDiag_.placedSites.add(placingSites_[position]);
++    return;
++  }
++  diagCountMiss(-1, position);
++  (void)end;
+ }
+ 
+ void Gp0RecordTap::stampPacket(present::DrawPrimitive &primitive) {
+@@ -450,6 +571,11 @@ void Gp0RecordTap::executeCommand() {
+     drawState_.offset(to);
+     polyLineSite_ = placingSite();
+     polyLinePointSite_ = wordSite(words_.size() - 1);
++    if (!command.isPolyLine()) {
++      ++frameDiag_.prims;
++      diagLineVertex(0, 1);
++      diagLineVertex(1, gouraud ? 3 : 2);
++    }
+     recordLineSegment(from, to, gouraud, command.flags().semiTransparent);
+     if (command.isPolyLine()) {
+       mode_ = Mode::PolyLine;
+@@ -519,6 +645,7 @@ void Gp0RecordTap::executeCommand() {
+ void Gp0RecordTap::recordPolygon() {
+   const Gp0Command command(words_[0]);
+   const Gp0PrimitiveFlags flags = command.flags();
++  ++frameDiag_.prims;
+   present::DrawPrimitive primitive;
+   primitive.kind = present::PrimitiveKind::Polygon;
+   primitive.vertexCount = 3;
+diff --git a/runtime/psx/gpu/gp0_record_tap.h b/runtime/psx/gpu/gp0_record_tap.h
+index 66c8621..3d26b24 100644
+--- a/runtime/psx/gpu/gp0_record_tap.h
++++ b/runtime/psx/gpu/gp0_record_tap.h
+@@ -28,6 +28,9 @@ struct Gp0Origin {
+   present::OwnerHandle owner = present::kNoOwner;
+   std::optional<cpu::PlacedWord> place; // where a draw site stored this word's vertex (VertexPlaces)
+   bool marginsOnly = false;             // its packet's (PacketView::marginsOnly)
++  // Place-diag: whether the source did a VertexPlaces lookup for this word, and why none was found.
++  bool placeLookedUp = false;
++  std::optional<cpu::PlaceMissInfo> placeMiss;
+ };
+ 
+ // A packet as the OT walk sends it: its words as drawn, its first word's guest address, its node, its writer, and
+@@ -50,12 +53,18 @@ struct Gp0Packet {
+   [[nodiscard]] Gp0Origin origin(std::size_t i) const {
+     Gp0Origin origin{.sourceAddress = address(i), .packet = node, .owner = owner, .marginsOnly = marginsOnly};
+     if (!hostPlaces.empty()) {
++      origin.placeLookedUp = true;
+       if (hostPlaces[i]) {
+         origin.place = cpu::PlacedWord{.place = *hostPlaces[i], .site = site};
++      } else {
++        origin.placeMiss = cpu::PlaceMissInfo{.reason = cpu::PlaceMissReason::HostPacket};
+       }
+     } else if (places != nullptr) {
++      origin.placeLookedUp = true;
+       if (const cpu::PlacedWord *noted = places->find(address(i), words[i])) {
+         origin.place = *noted;
++      } else {
++        origin.placeMiss = places->missInfo(address(i), words[i]);
+       }
+     }
+     return origin;
+@@ -179,10 +188,13 @@ private:
+     const GtePlace *place = nullptr;
+     std::uint32_t site = 0;
+   };
+-  // words_ become `command`, each placed as `sources` says (as many as places_ holds).
+-  void takeCommand(std::span<const std::uint32_t> command, std::span<const WordSource> sources);
++  // words_ become `command`, each placed as `sources` says (as many as places_ holds); `misses` explains the words
++  // without a place (place-diag).
++  void takeCommand(std::span<const std::uint32_t> command,
++                   std::span<const WordSource> sources,
++                   std::span<const cpu::PlaceMissInfo> misses);
+   // Vertex `v` of `primitive` decoded from words_[position], as written, placed where it was stored.
+-  void placeVertex(present::DrawPrimitive &primitive, int v, present::RecordVertex vertex, std::size_t position) const;
++  void placeVertex(present::DrawPrimitive &primitive, int v, present::RecordVertex vertex, std::size_t position);
+   // words_ with the place of each.
+   [[nodiscard]] PacketView placedWords() const;
+   // The draw site that stored every placed word of words_, 0 when they differ or none is placed.
+@@ -191,6 +203,11 @@ private:
+   [[nodiscard]] std::uint32_t wordSite(std::size_t i) const {
+     return i < places_.size() && places_[i] ? placingSites_[i] : 0u;
+   }
++  // Place-diag: count a drawn vertex (polygon or line end) and, on a miss, its reason and a sample.
++  void diagPolygonVertex(int v, std::size_t position, bool noted, bool applied);
++  void diagLineVertex(int end, std::size_t position);
++  void diagCountMiss(int vertexSlot, std::size_t position);
++  [[nodiscard]] cpu::PlaceMissInfo missFor(std::size_t position) const;
+ 
+   std::uint64_t nextSequence_ = 1; // 0 is the presenter's empty record
+   present::FrameRecord record_;
+@@ -201,6 +218,11 @@ private:
+   std::vector<std::uint32_t> host_;
+   std::array<gte::WordPlace, 16> places_{};      // of words_ by index
+   std::array<std::uint32_t, 16> placingSites_{}; // the draw site that stored each, 0 for none
++  std::array<cpu::PlaceMissInfo, 16> missInfo_{}; // place-diag: why words_ has no place (when places_ is empty)
++  bool packetHost_ = false;                       // place-diag: the command came from a host packet's own places
++  const cpu::VertexPlaces *lookupPlaces_ = nullptr; // place-diag: the table onPacket looked words up in
++  cpu::PlaceFrameDiag frameDiag_{};               // place-diag: counters of the record being built
++  bool frameTracked_ = false;                     // place-diag: VertexPlaces::tracking() at the last lookup
+   unsigned need_ = 0;
+   std::uint32_t packetSource_ = 0;
+   std::uint32_t packetNode_ = 0;
+diff --git a/runtime/psx/present/gp0_primitive_decode.cpp b/runtime/psx/present/gp0_primitive_decode.cpp
+index e398a4e..f243ad7 100644
+--- a/runtime/psx/present/gp0_primitive_decode.cpp
++++ b/runtime/psx/present/gp0_primitive_decode.cpp
+@@ -94,7 +94,7 @@ bool walkPacket(std::span<const std::uint32_t> words, Command &&command, Point &
+ 
+ } // namespace
+ 
+-void applyPlace(present::RecordVertex &vertex, const GtePlace &place) {
++bool applyPlace(present::RecordVertex &vertex, const GtePlace &place) {
+   vertex.depth = place.z;
+   vertex.back = place.back;
+   vertex.model = place.model;
+@@ -111,7 +111,7 @@ void applyPlace(present::RecordVertex &vertex, const GtePlace &place) {
+     return placesWhole(whole, limited) || (projected && placesWrapped(whole, at));
+   };
+   if (!fits(vertex.x, x, place.x) || !fits(vertex.y, y, place.y)) {
+-    return;
++    return false;
+   }
+   vertex.focal = place.focal;
+   if (projected) {
+@@ -122,6 +122,7 @@ void applyPlace(present::RecordVertex &vertex, const GtePlace &place) {
+   vertex.subY = y - static_cast<float>(vertex.y);
+   vertex.centreX = place.centreX;
+   vertex.centreY = place.centreY;
++  return true;
+ }
+ 
+ present::RecordVertex colourVertex(std::uint32_t colourWord) {
+diff --git a/runtime/psx/present/gp0_primitive_decode.h b/runtime/psx/present/gp0_primitive_decode.h
+index 7e468c2..8d6c536 100644
+--- a/runtime/psx/present/gp0_primitive_decode.h
++++ b/runtime/psx/present/gp0_primitive_decode.h
+@@ -186,8 +186,9 @@ present::VramFill decodeFill(std::span<const std::uint32_t> words);
+ // GP0(80) drawn under `state`, placed past its whole pixels where its words kept a place; no key, slot or owner.
+ present::VramCopy decodeCopy(PacketView packet, const present::RecordDrawState &state);
+ // `vertex`, decoded before the draw offset from a word stored with `place`, takes its depth and, within two pixels of
+-// its whole pixel, its offset past it; farther, the GPU wrapped the word and the vertex keeps its pixel.
+-void applyPlace(present::RecordVertex &vertex, const GtePlace &place);
++// its whole pixel, its offset past it; farther, the GPU wrapped the word and the vertex keeps its pixel. Returns true
++// when the place was applied, false when the fit check kept the whole pixel (place-diag counts the latter).
++bool applyPlace(present::RecordVertex &vertex, const GtePlace &place);
+ 
+ // One polygon or sprite packet as written, before the draw offset: positions, colours, UVs, and for a
+ // textured polygon its texpage and CLUT attributes. A sprite's or line's texture page and blend mode are the
+diff --git a/runtime/psx/present/replay_frame.cpp b/runtime/psx/present/replay_frame.cpp
+index b9448b3..c673fd9 100644
+--- a/runtime/psx/present/replay_frame.cpp
++++ b/runtime/psx/present/replay_frame.cpp
+@@ -9,6 +9,7 @@
+ #include "outline_text.h"
+ #include "packet_chains.h"
+ #include "side_effect_journal.h"
++#include "vertex_place_diag.h"
+ 
+ #include <lucent/log.h>
+ 
+@@ -289,6 +290,7 @@ const FrameRecord *ReplayFrame::assemble(const FrameRecord &shown,
+   splices_.clear();
+   decodedFirst_.clear();
+   decoded_.clear();
++  gpu::PacketPlaceCounts placeCounts; // place-diag: replayed vertices with and without a place
+   const auto decode = [&](const ChainRun &run, std::span<const gpu::CapturedPacket> packets) {
+     const std::span<const RecordEntry> drawn = shown.entries().subspan(run.firstEntry, run.endEntry - run.firstEntry);
+     if (std::any_of(drawn.begin(), drawn.end(), [](const RecordEntry &entry) {
+@@ -300,7 +302,7 @@ const FrameRecord *ReplayFrame::assemble(const FrameRecord &shown,
+     }
+     splices_.push_back({.run = run});
+     decodedFirst_.push_back(decoded_.size());
+-    if (!gpu::decodePackets(capture.words, capture.places, packets, run.atStart, decoded_)) {
++    if (!gpu::decodePackets(capture.words, capture.places, packets, run.atStart, decoded_, &placeCounts)) {
+       lucent::warn("replay", "record {}'s in-between {} links a packet that does not draw", shown.sequence(), k);
+       return false;
+     }
+@@ -336,6 +338,12 @@ const FrameRecord *ReplayFrame::assemble(const FrameRecord &shown,
+   FrameRecord &assembled = assembled_[static_cast<std::size_t>(k - 1)];
+   assembled.splice(shown, splices_);
+   weld_.weld(assembled);
++  // Place-diag: how many vertices of this replayed in-between carried a place.
++  {
++    const Set *set = setFor(shown.sequence());
++    cpu::VertexPlaceDiag::instance().noteReplay(shown.sequence(), k, set != nullptr ? set->fields : 0, placeCounts.verts,
++                                               placeCounts.placed);
++  }
+   assembled.setWindows(capture.windows);
+   assembled.setMoment(between.t);
+   cluts_.index(shown, between);
+diff --git a/runtime/psx/render/record_present.cpp b/runtime/psx/render/record_present.cpp
+index 95fc7ab..32d323e 100644
+--- a/runtime/psx/render/record_present.cpp
++++ b/runtime/psx/render/record_present.cpp
+@@ -10,6 +10,7 @@
+ #include "render.h"
+ #include "render_device.h"
+ #include "render_state.h"
++#include "vertex_place_diag.h"
+ #include "vram_pixel.h"
+ 
+ #include <lucent/log.h>
+@@ -167,7 +168,16 @@ std::optional<RenderState::RecordBuild> RenderState::recordBuild(const present::
+                       std::cos(static_cast<double>(game_.mods.smoothCrease) * std::numbers::pi / 180.0)),
+                   .world = &buildDepth_};
+   // Vertex places are kept only while presents draw them: above native scale, testing depth or smoothing.
+-  core.vertexPlaces.track(build.depth || build.scale > 1 || build.smooth.on);
++  // Place-diag: the log is opened here (first present) and each setting change is recorded before track().
++  const bool tracksPlaces = build.depth || build.scale > 1 || build.smooth.on;
++  cpu::VertexPlaceDiag::instance().notePresentConfig(game_.buildIdentity,
++                                                     tracksPlaces,
++                                                     build.depth,
++                                                     build.smooth.on,
++                                                     static_cast<int>(game_.mods.smoothCrease),
++                                                     game_.mods.fps60,
++                                                     build.scale);
++  core.vertexPlaces.track(tracksPlaces);
+   build.outline = game_.outlineText.atlas();
+   if (build.outline != nullptr) {
+     build.faces = present::buttonFaceColours(*build.outline, game_.hostInput.glyphs());
+@@ -216,6 +226,11 @@ void RenderState::presentRecord(const RecordBuild &build, present::PresentInputs
+                                                            .smooth = build.smooth});
+   builtWork_ = record_->work();
+   built_ = true;
++  // Place-diag: one line per present (record or replayed in-between) with the shown record's vertex accounting.
++  cpu::VertexPlaceDiag::instance().notePresent(game_.display.frame(),
++                                               build.record->sequence(),
++                                               build.composed != nullptr,
++                                               build.composed != nullptr ? build.composed->moment() : 1.0f);
+   // The display, or its wide canvas's view, at the 4:3 display's aspect per column.
+   const RecordPicture presented = record_->presented();
+   sourceOrigin_ = presented.origin;
+diff --git a/runtime/sources.txt b/runtime/sources.txt
+index 73975e9..a964714 100644
+--- a/runtime/sources.txt
++++ b/runtime/sources.txt
+@@ -50,6 +50,7 @@ runtime/psx/core/guest_memory.cpp
+ runtime/psx/platform/dma_callbacks.cpp # direct-runtime per-Game DMACallback registration state
+ runtime/psx/cpu/cpu_divide.cpp # R3000 DIV/DIVU quotient/remainder semantics
+ runtime/psx/cpu/vertex_places.cpp # places of projected vertices stored to guest words
++runtime/psx/cpu/vertex_place_diag.cpp # place-diag patch: vertex-place diagnostic counters and log
+ runtime/psx/hle/bios_interrupt.cpp
+ runtime/psx/hle/bios_pad_work_area.cpp
+ runtime/psx/hle/bios_libc_leaf.cpp
