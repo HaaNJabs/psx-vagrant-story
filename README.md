@@ -18,6 +18,11 @@ Play *Vagrant Story* on your PC, from your own PlayStation disc.
 - **No waiting for the disc.** The game's own loading waits are cut short.
 - **One Options menu in the game's look**, with the picture, sound, controls and the game's own settings in it.
 - **Quick save and quick load** with F5 and F9, apart from the game's own saves.
+- **Battle abilities on keys of their own,** 1, 2 and 3.
+- **Speed up.** The game runs two, three or four times as fast while a key is held.
+- **Touch controls** with buttons made for the game, shown at the first touch.
+- **Steady 3D.** Textures stay straight and edges still; one switch in the menu brings the console's look back.
+- **Updates itself.** The menu says when a newer version is out, and installs it when you ask. On Windows and Linux.
 
 ## What you need
 
@@ -73,10 +78,11 @@ Every key and button can be changed in the menu, under Controls. A touch screen 
 
 ## Korean UI
 
-The overlay menu opened with Esc is in Korean (it follows the v0.5.0 pages: 설정, 화면, 게임플레이, 소리, 조작, 세이브,
-더 보기, 디버그, 정보), with a subset of NanumGothic embedded for its Hangul glyphs (SIL Open Font License, see
-`assets/menu/NanumGothic-OFL.txt`). The first-run disc screen, the HD textures page and the key-binding names belong to
-psxport and stay in English; the story text comes from the Korean-patched disc image.
+The overlay menu opened with Esc is in Korean (it follows the v0.5.1 pages: 설정, 화면, 게임플레이, 소리, 조작, 세이브,
+더 보기, 디버그, 정보), including the v0.5.1 rows 3D 흔들림 보정 (Steady 3D) and 문제 신고 (Report a problem), with a
+subset of NanumGothic embedded for its Hangul glyphs (SIL Open Font License, see `assets/menu/NanumGothic-OFL.txt`).
+The first-run disc screen, the HD textures page, the key-binding names and their Button Art row, and the bug-report
+form belong to psxport and stay in English; the story text comes from the Korean-patched disc image.
 
 The build adds psxport's built-in vertex correction (walls and floors do not bend or swim at higher resolutions) and
 reads HD texture packs made for DuckStation or Beetle PSX HW (Options, Picture, HD textures; `.zip` or folder).
@@ -89,7 +95,7 @@ reads HD texture packs made for DuckStation or Beetle PSX HW (Options, Picture, 
 
 ## Known problems
 
-In v0.5.0, the current release:
+In v0.5.1, the current release:
 
 - **Nobody has confirmed a full playthrough of this version yet.** Every room loads and the credits play, but only the early areas
   have been played, so something later in the game may still break.
@@ -99,8 +105,10 @@ In v0.5.0, the current release:
 - The touch controls have been tried only on a PC, not on a real touch screen.
 - The macOS version starts on an Apple silicon Mac, but has not been played there.
 
-Press B in the game to save a report of what went wrong, or [open an
-issue](https://github.com/SomeoneIsWorking/psx-vagrant-story/issues).
+Something wrong? Press B in the game, or choose Report a problem in the menu. Write what is wrong and press Save. Then open the folder it
+shows and attach `bug-report.zip` to a [new issue](https://github.com/SomeoneIsWorking/psx-vagrant-story/issues/new). After a crash, the port
+packs such a report by itself at the next start, in the same `bug-reports` folder. Nothing is sent on its own. The zip holds
+pictures of the game, the buttons pressed since the start and the memory card, and no copy of the game.
 
 ## Thanks
 
@@ -110,6 +118,10 @@ To 0Lux0 on GitHub, who asked for HD textures.
 
 The port is C++ on [psxport](https://github.com/SomeoneIsWorking/psxport). [docs/development.md](docs/development.md)
 says how to build it, how it works and where everything is.
+
+## Credits
+
+Button pictures by Kenney (www.kenney.nl). Button Icons and Controls by Zacksly (CC BY 3.0, https://zacksly.itch.io), made into a font.
 
 ## Legal
 
